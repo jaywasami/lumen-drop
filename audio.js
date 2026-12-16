@@ -635,6 +635,29 @@
       };
     },
 
+    // 對數分頻即時光譜（供棋盤兩側聲光能量條使用）
+    spectrumBars(count) {
+      const n = count || 20;
+      if (!this._bars || this._bars.length !== n) this._bars = new Float32Array(n);
+      const out = this._bars;
+      if (!this.analyser || !this.ctx || this.ctx.state !== 'running') {
+        out.fill(0);
+        return out;
+      }
+      const d = this.fftData;
+      const maxBin = Math.min(d.length - 1, 180);
+      for (let i = 0; i < n; i++) {
+        const f0 = i / n, f1 = (i + 1) / n;
+        const b0 = Math.max(1, Math.floor(Math.pow(maxBin, f0)));
+        const b1 = Math.max(b0 + 1, Math.ceil(Math.pow(maxBin, f1)));
+        let sum = 0;
+        for (let b = b0; b < b1 && b < d.length; b++) sum += d[b];
+        const v = sum / ((b1 - b0) * 255);
+        out[i] = Math.min(1, Math.pow(v, 0.85) * 1.45);
+      }
+      return out;
+    },
+
     bassLevel() {
       return this.energyLevels().bass;
     },
@@ -1481,49 +1504,61 @@
       const tone = (i, oct) => extTone(song, deg, i, oct);
       const pan = d.x != null ? Math.max(-0.55, Math.min(0.55, (d.x - 4.5) / 8)) : 0;
       switch (name) {
-        case 'move':
-          this.sfxIdx = (this.sfxIdx + 1) % 4;
-          this.synth({ t: now, f: mtof(tone(this.sfxIdx, 2)), waves: [['triangle', 0, 0.85], ['sine', 0, 0.35, 2]], d: 0.048, peak: 0.036, out, pan, wet: 0.12 });
+        case 'move': {
+          // 依欄位位置對應和弦音階，左右移動就像輕撥水晶豎琴
+          const colNote = d.x != null ? Math.max(0, Math.min(7, Math.round(d.x * 0.72))) : (this.sfxIdx = (this.sfxIdx + 1) % 6);
+          this.synth({ t: now, f: mtof(tone(colNote, 2)), waves: [['triangle', 0, 0.82], ['sine', 0, 0.42, 2]], fm: [2, 0.45, 0.035], d: 0.068, peak: 0.042, out, pan, wet: 0.24 });
+          this.noise({ t: now, ftype: 'highpass', freq: 5200, d: 0.012, peak: 0.016, out, pan });
           break;
+        }
         case 'rotate':
           this.sfxIdx = (this.sfxIdx + 1) % 6;
-          this.synth({ t: now, f: mtof(tone(this.sfxIdx, 1)), waves: [['sine', 0, 0.78], ['sine', 0, 0.25, 2]], fm: [3, 0.9, 0.07], d: 0.24, peak: 0.072, out, pan, wet: 0.4 });
+          this.synth({ t: now, f: mtof(tone(this.sfxIdx, 1)), waves: [['sine', 0, 0.78], ['sine', 0, 0.3, 2]], fm: [3, 1.0, 0.08], d: 0.26, peak: 0.072, out, pan, wet: 0.46 });
+          this.synth({ t: now + 0.022, f: mtof(tone(this.sfxIdx + 2, 2)), waves: [['sine', 0, 0.65]], fm: [2, 0.6, 0.09], d: 0.22, peak: 0.034, out, pan: pan * 0.85, wet: 0.56 });
           break;
         case 'hold':
-          this.synth({ t: now, f: mtof(tone(0, 1)), waves: [['triangle', 0, 0.8], ['sine', 0, 0.3, 2]], d: 0.18, peak: 0.082, out, pan: -0.35, wet: 0.45 });
-          this.synth({ t: now + 0.055, f: mtof(tone(2, 1)), waves: [['sine', 0, 0.85]], fm: [2, 0.7, 0.1], d: 0.24, peak: 0.075, out, pan: -0.25, wet: 0.48 });
+          this.synth({ t: now, f: mtof(tone(0, 1)), waves: [['triangle', 0, 0.8], ['sine', 0, 0.3, 2]], d: 0.18, peak: 0.082, out, pan: -0.35, wet: 0.48 });
+          this.synth({ t: now + 0.055, f: mtof(tone(2, 1)), waves: [['sine', 0, 0.85]], fm: [2, 0.7, 0.1], d: 0.26, peak: 0.078, out, pan: -0.25, wet: 0.54 });
           break;
         case 'lock':
-          this.synth({ t: now, f: mtof(tone(0, -1)), waves: [['triangle', 0, 0.9], ['sine', 0, 0.4]], d: 0.095, peak: 0.13, out, pan });
+          this.synth({ t: now, f: mtof(tone(0, -1)), waves: [['triangle', 0, 0.9], ['sine', 0, 0.4]], d: 0.1, peak: 0.13, out, pan });
+          this.synth({ t: now, f: mtof(tone(2, 2)), waves: [['sine', 0, 0.55]], d: 0.14, peak: 0.026, out, pan, wet: 0.42 });
           this.noise({ t: now, ftype: 'bandpass', freq: 3200, q: 1.5, d: 0.022, peak: 0.045, out, pan });
           break;
         case 'hardDrop':
-          this.noise({ t: now, freq: 4800, a: 0.001, d: 0.012, peak: 0.14, out, pan });
+          this.noise({ t: now, freq: 5000, a: 0.001, d: 0.014, peak: 0.14, out, pan });
           this.synth({ t: now, f: 56, pitchFrom: 2.8, glide: 0.075, waves: [['sine', 0, 1], ['sine', 0, 0.32, 2]], d: 0.28, peak: 0.42, out, pan: pan * 0.4 });
-          this.synth({ t: now, f: mtof(tone(0, -1)), waves: [['triangle', 0, 0.85]], fm: [2, 0.7, 0.08], d: 0.18, peak: 0.11, out, pan, wet: 0.2 });
+          this.synth({ t: now, f: mtof(tone(0, -1)), waves: [['triangle', 0, 0.85]], fm: [2, 0.7, 0.08], d: 0.18, peak: 0.11, out, pan, wet: 0.24 });
+          // Tetris Effect 招牌硬降星光和聲尾韻
+          this.synth({ t: now + 0.018, f: mtof(tone(3, 2)), waves: [['sine', 0, 0.75]], fm: [3, 0.9, 0.12], d: 0.34, peak: 0.044, out, pan, wet: 0.62 });
           this.noise({ t: now, freq: 1600, d: 0.065, peak: 0.075, out, pan });
           break;
         case 'clear': {
           const n = d.lines || 0;
           const t0 = now;
           const cur = this.current();
-          const step = Math.min(cur ? cur.stepDur : 0.11, 0.092);
-          const start = Math.min(5, Math.max(0, d.combo || 0));
-          const count = n >= 4 ? 8 : n + 3;
+          const step = Math.min(cur ? cur.stepDur : 0.11, 0.09);
+          const start = Math.min(6, Math.max(0, d.combo || 0));
+          const count = n >= 4 ? 9 : n + 3;
           for (let i = 0; i < count; i++) {
-            const tt = t0 + i * step * (n >= 4 ? 0.48 : 0.92);
-            const pPan = ((i / Math.max(1, count - 1)) * 2 - 1) * 0.55;
-            this.synth({ t: tt, f: mtof(tone(start + i, 1)), waves: [['sine', 0, 0.75], ['triangle', 0, 0.2, 2]], fm: [3.0, 1.35, 0.25], d: 1.0, peak: 0.085, out, pan: pPan, wet: 0.66 });
+            const tt = t0 + i * step * (n >= 4 ? 0.44 : 0.85);
+            const pPan = ((i / Math.max(1, count - 1)) * 2 - 1) * 0.62;
+            this.synth({ t: tt, f: mtof(tone(start + i, 1)), waves: [['sine', 0, 0.75], ['triangle', 0, 0.22, 2]], fm: [3.0, 1.4, 0.28], d: 1.15, peak: 0.085, out, pan: pPan, wet: 0.72 });
+          }
+          // 連擊或雙行以上疊加空靈聖詠光感 Pad
+          if (n >= 2 || (d.combo || 0) >= 2) {
+            const notes = chordMidis(song, deg, 1, 3).concat([extTone(song, deg, 4 + Math.min(3, d.combo || 0), 1)]);
+            this.pad(t0 + 0.02, notes, step * (n >= 4 ? 10 : 6), 'warm', out, 0.85 + Math.min(0.6, (d.combo || 0) * 0.12));
           }
           if (n >= 4 || d.tspin) {
-            this.pad(t0, chordMidis(song, deg, 0, 4).concat([extTone(song, deg, 4, 0)]), step * 8, 'stab', out, 2.25);
-            this.drum('crash', t0, 1.25, out);
-            this.synth({ t: t0, f: 52, pitchFrom: 2.3, glide: 0.2, waves: [['sine', 0, 1], ['sine', 0, 0.28, 2]], d: 0.75, peak: 0.38, out });
+            this.pad(t0, chordMidis(song, deg, 0, 4).concat([extTone(song, deg, 4, 0)]), step * 9, 'stab', out, 2.3);
+            this.drum('crash', t0, 1.28, out);
+            this.synth({ t: t0, f: 52, pitchFrom: 2.35, glide: 0.22, waves: [['sine', 0, 1], ['sine', 0, 0.28, 2]], d: 0.82, peak: 0.4, out });
           }
-          if (d.tspin) this.noise({ t: now, ftype: 'bandpass', freq: 420, freqEnd: 5600, sweep: 0.32, q: 3.2, d: 0.36, peak: 0.088, out, wet: 0.55 });
+          if (d.tspin) this.noise({ t: now, ftype: 'bandpass', freq: 420, freqEnd: 5800, sweep: 0.34, q: 3.2, d: 0.38, peak: 0.09, out, wet: 0.58 });
           if (d.pc) {
-            for (let i = 0; i < 12; i++) {
-              this.synth({ t: t0 + 0.38 + i * step * 0.45, f: mtof(tone(i, 1)), waves: [['sine', 0, 0.8]], fm: [3, 1.6, 0.3], d: 1.35, peak: 0.078, out, pan: Math.sin(i) * 0.6, wet: 0.85 });
+            for (let i = 0; i < 14; i++) {
+              this.synth({ t: t0 + 0.35 + i * step * 0.42, f: mtof(tone(i, 1)), waves: [['sine', 0, 0.82]], fm: [3, 1.65, 0.32], d: 1.45, peak: 0.08, out, pan: Math.sin(i) * 0.65, wet: 0.88 });
             }
           }
           break;
@@ -1577,22 +1612,24 @@
           this.drum('tom', now, 0.92, out);
           break;
         case 'zoneStart':
-          this.synth({ t: now, f: 110, pitchFrom: 2, glide: 0.62, waves: [['sine', 0, 1], ['triangle', 0, 0.32, 2]], d: 1.25, peak: 0.32, out, wet: 0.65 });
-          [0, 2, 4, 7].forEach((i, k) => this.synth({ t: now + k * 0.065, f: mtof(tone(i, 2)), waves: [['sine', 0, 0.82]], fm: [3, 1.3, 0.4], a: 0.22, d: 1.5, peak: 0.055, out, pan: (k / 3 - 0.5) * 0.7, wet: 0.92 }));
+          this.synth({ t: now, f: 96, pitchFrom: 2.4, glide: 0.68, waves: [['sine', 0, 1], ['triangle', 0, 0.34, 2]], d: 1.4, peak: 0.36, out, wet: 0.72 });
+          this.pad(now + 0.04, chordMidis(song, deg, 1, 4), 2.2, 'warm', out, 1.3);
+          [0, 2, 4, 7, 9].forEach((i, k) => this.synth({ t: now + k * 0.058, f: mtof(tone(i, 2)), waves: [['sine', 0, 0.85]], fm: [3, 1.4, 0.42], a: 0.2, d: 1.7, peak: 0.058, out, pan: (k / 4 - 0.5) * 0.78, wet: 0.94 }));
           break;
         case 'zoneLine': {
           const k = Math.min(20, d.total || 1);
-          this.synth({ t: now, f: mtof(tone(k, 1)), waves: [['sine', 0, 0.82], ['triangle', 0, 0.16, 2]], fm: [3, 1.2, 0.28], d: 1.3, peak: 0.095, out, wet: 0.84 });
-          this.synth({ t: now + 0.045, f: mtof(tone(k + 2, 1)), waves: [['sine', 0, 0.8]], d: 1.1, peak: 0.055, out, wet: 0.84 });
+          this.synth({ t: now, f: mtof(tone(k, 1)), waves: [['sine', 0, 0.84], ['triangle', 0, 0.18, 2]], fm: [3, 1.25, 0.3], d: 1.4, peak: 0.095, out, wet: 0.88 });
+          this.synth({ t: now + 0.042, f: mtof(tone(k + 2, 2)), waves: [['sine', 0, 0.82]], fm: [2, 0.9, 0.25], d: 1.2, peak: 0.055, out, pan: Math.sin(k) * 0.45, wet: 0.9 });
           break;
         }
         case 'zoneEnd': {
           const n = Math.min(24, d.lines || 0);
-          this.drum('taikoBig', now, 1.35, out);
-          this.drum('crash', now, 1.45, out);
-          this.drum('timpani', now + 0.02, 1.05, out);
-          for (let i = 0; i < 6 + Math.floor(n / 2); i++) {
-            this.synth({ t: now + i * 0.048, f: mtof(tone(i, 1)), waves: [['sine', 0, 0.75]], fm: [2.5, 1.2, 0.3], d: 1.7, peak: 0.065, out, pan: Math.sin(i * 0.9) * 0.6, wet: 0.84 });
+          this.drum('taikoBig', now, 1.38, out);
+          this.drum('crash', now, 1.48, out);
+          this.drum('timpani', now + 0.02, 1.08, out);
+          this.pad(now + 0.03, chordMidis(song, deg, 0, 4).concat([extTone(song, deg, 7, 1)]), 2.4, 'stab', out, 2.2);
+          for (let i = 0; i < 7 + Math.floor(n / 2); i++) {
+            this.synth({ t: now + i * 0.045, f: mtof(tone(i, 1)), waves: [['sine', 0, 0.78]], fm: [2.5, 1.3, 0.32], d: 1.85, peak: 0.068, out, pan: Math.sin(i * 0.9) * 0.65, wet: 0.88 });
           }
           break;
         }

@@ -8,7 +8,7 @@
   const { W, H, HIDDEN, VIS, SHAPES } = E;
 
   // 版本號：日期 + 當天第幾版（每次發佈更新）
-  const VERSION = '2026.12.16-remaster';
+  const VERSION = '2026.12.16-effect';
 
   // ================= 設定 =================
   const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -590,17 +590,85 @@
 
   function boardInfo() { return { x: bx, y: by, w: cell * 10, h: cell * VIS, c: cell, cx: bx + cell * 5, cy: by + cell * 10 }; }
 
-  // ================= 特效 =================
-  const fx = { missiles: [], particles: [], flashes: [], rings: [], streaks: [], popups: [], lockFlash: [], shards: [], waves: [], shake: 0, pulse: 0, aberr: 0, flash: 0, impact: 0, impactV: 0, rowOff: null, rowT: 1 };
-  const maxParticles = () => (fxLevel() === 'low' ? 140 : 480);
+  // ================= 特效（Tetris Effect 共感覺引擎） =================
+  const fx = {
+    missiles: [], particles: [], flashes: [], rings: [], streaks: [], popups: [],
+    lockFlash: [], shards: [], waves: [],
+    afterimages: [], spinRings: [], dropBars: [], gridRipples: [], anamorphic: [], speedLines: [],
+    shake: 0, pulse: 0, aberr: 0, flash: 0, impact: 0, impactV: 0, rowOff: null, rowT: 1,
+  };
+  // 動態 3D 運鏡物理（微傾、平移回彈、節拍呼吸與 Fever 能量）
+  const cam = { x: 0, vx: 0, rot: 0, vrot: 0, zoom: 0, vzoom: 0, fever: 0 };
+  let lastCurX = 4, lastCurY = 0, lastCurRot = 0, lastCurType = null;
+  // 即時 20 段音訊光譜平滑陣列（供棋盤兩側聲光能量軌使用）
+  const SPEC_N = 20;
+  const specSmooth = new Float32Array(SPEC_N);
+
+  // 3D 景深共感覺光粒宇宙（環繞棋盤前後景漂浮、隨音樂加速、Zone 時化為星光漩渦）
+  const synField = { pts: [], rush: 0, vortex: 0, init: false };
+  function makeSynPt(far) {
+    const a = Math.random() * Math.PI * 2;
+    const rad = 0.25 + Math.random() * 1.45;
+    return {
+      x: Math.cos(a) * rad * 1.15,
+      y: Math.sin(a) * rad * 0.9,
+      z: far ? 2.4 + Math.random() * 0.9 : 0.28 + Math.random() * 2.8,
+      vz: 0.16 + Math.random() * 0.34,
+      ang: a,
+      omega: (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.22),
+      r: 0.7 + Math.random() * 1.85,
+      ph: Math.random() * Math.PI * 2,
+      tint: Math.random(),
+      px: 0, py: 0, hasPrev: false,
+    };
+  }
+  function ensureSynField() {
+    const target = fxLevel() === 'low' ? 34 : 108;
+    if (synField.pts.length < target) {
+      while (synField.pts.length < target) synField.pts.push(makeSynPt(false));
+    } else if (synField.pts.length > target) {
+      synField.pts.length = target;
+    }
+    synField.init = true;
+  }
+  function updateSynField(dt) {
+    ensureSynField();
+    const s = dt / 1000;
+    synField.rush *= Math.pow(0.06, s);
+    const zK = zoneFx.on;
+    const speedMult = (0.65 + beat * 1.35 + midEnergy * 0.75 + cam.fever * 1.1 + synField.rush * 4.5) * (1 - zK * 0.62);
+    const swirlMult = 1 + cam.fever * 1.2 + zK * 3.2;
+    for (const p of synField.pts) {
+      // 緩慢螺旋環繞 + 朝鏡頭推進
+      const da = p.omega * swirlMult * s;
+      const ca = Math.cos(da), sa = Math.sin(da);
+      const nx = p.x * ca - p.y * sa;
+      const ny = p.x * sa + p.y * ca;
+      p.x = nx; p.y = ny;
+      p.z -= p.vz * speedMult * s;
+      p.ph += s * (1.8 + highEnergy * 2.5);
+      if (p.z < 0.16) {
+        const np = makeSynPt(true);
+        p.x = np.x; p.y = np.y; p.z = np.z; p.vz = np.vz; p.r = np.r; p.omega = np.omega; p.tint = np.tint; p.hasPrev = false;
+      }
+    }
+  }
+
+  const maxParticles = () => (fxLevel() === 'low' ? 160 : 560);
   function addParticle(p) { if (fx.particles.length < maxParticles()) fx.particles.push(p); }
   function burst(x, y, color, n, speed, life, gravity) {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, s = speed * (0.3 + Math.random() * 0.9);
-      addParticle({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life * (0.6 + Math.random() * 0.6), size: cell * (0.07 + Math.random() * 0.12), color, g: gravity || 0 });
+      addParticle({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life, max: life * (0.6 + Math.random() * 0.6), size: cell * (0.07 + Math.random() * 0.13), color, g: gravity || 0 });
     }
   }
   function cellPos(x, y) { return [bx + x * cell, by + (y - HIDDEN) * cell]; }
+  function pieceCenter(p) {
+    const cells = SHAPES[p.type][p.rot];
+    let sx = 0, sy = 0;
+    for (const [cx, cy] of cells) { sx += p.x + cx + 0.5; sy += p.y + cy + 0.5; }
+    return [bx + (sx / cells.length) * cell, by + (sy / cells.length - HIDDEN) * cell];
+  }
 
   function updateFx(dt) {
     const s = dt / 1000;
@@ -614,7 +682,7 @@
       m.t += s;
       if (m.t >= m.life) { burst(m.x1, m.y1, m.color, fxLevel() === 'low' ? 5 : 14, cell * 5, 0.45, 0); fx.missiles.splice(i, 1); }
     }
-    for (const arr of [fx.flashes, fx.rings, fx.streaks, fx.popups, fx.lockFlash]) {
+    for (const arr of [fx.flashes, fx.rings, fx.streaks, fx.popups, fx.lockFlash, fx.afterimages, fx.spinRings, fx.dropBars, fx.gridRipples, fx.anamorphic, fx.speedLines]) {
       for (let i = arr.length - 1; i >= 0; i--) { arr[i].t += s; if (arr[i].t >= arr[i].life) arr.splice(i, 1); }
     }
     fx.shake *= Math.pow(0.0008, s);
@@ -625,6 +693,16 @@
     const k = 520, damp = 22;
     fx.impactV += (-k * fx.impact - damp * fx.impactV) * s;
     fx.impact += fx.impactV * s;
+    // 3D 運鏡彈簧物理（水平微移、微幅傾斜、縮放回彈）
+    cam.vx += (-180 * cam.x - 18 * cam.vx) * s;
+    cam.x = Math.max(-cell * 0.45, Math.min(cell * 0.45, cam.x + cam.vx * s));
+    cam.vrot += (-220 * cam.rot - 19 * cam.vrot) * s;
+    cam.rot = Math.max(-0.016, Math.min(0.016, cam.rot + cam.vrot * s));
+    cam.vzoom += (-160 * cam.zoom - 16 * cam.vzoom) * s;
+    cam.zoom = Math.max(-0.03, Math.min(0.055, cam.zoom + cam.vzoom * s));
+    const targetFever = game ? Math.min(1, (game.combo >= 2 ? 0.25 + game.combo * 0.14 : 0) + (game.b2b ? 0.28 : 0)) : 0;
+    cam.fever += (targetFever - cam.fever) * Math.min(1, s * (targetFever > cam.fever ? 5 : 0.7));
+
     if (fx.rowT < 1) fx.rowT = Math.min(1, fx.rowT + s / 0.2);
     for (let i = fx.shards.length - 1; i >= 0; i--) {
       const p = fx.shards[i];
@@ -650,11 +728,60 @@
   // 每輪完所有場景，下一輪曲速加快
   const musicRate = () => (game ? 1 + 0.05 * Math.min(3, Math.floor((game.level - 1) / THEMES.length)) : 1);
   function onGameEvent(type, d) {
-    const pxPos = game && game.cur ? game.cur.x + 1.5 : 4.5;
+    const cur = game && game.cur;
+    const pxPos = cur ? cur.x + 1.5 : 4.5;
+    const low = fxLevel() === 'low';
     switch (type) {
-      case 'move': Snd.play('move', { x: pxPos }); break;
-      case 'rotate': Snd.play('rotate', { x: pxPos }); break;
-      case 'hold': Snd.play('hold'); break;
+      case 'spawn':
+        if (cur) { lastCurX = cur.x; lastCurY = cur.y; lastCurRot = cur.rot; lastCurType = cur.type; }
+        break;
+      case 'move': {
+        Snd.play('move', { x: pxPos });
+        if (cur) {
+          const dir = (d && d.dir) || (lastCurType === cur.type ? Math.sign(cur.x - lastCurX) : 0);
+          if (dir !== 0) {
+            cam.vx += dir * cell * 1.5;
+            cam.vrot += dir * 0.022;
+            if (!low) {
+              fx.afterimages.push({ type: cur.type, x: cur.x - dir, y: cur.y, rot: cur.rot, t: 0, life: 0.16 });
+              if (fx.afterimages.length > 8) fx.afterimages.shift();
+              const [pcx, pcy] = pieceCenter(cur);
+              for (let i = 0; i < 3; i++) {
+                addParticle({ x: pcx + (Math.random() - 0.5) * cell * 1.8, y: pcy + (Math.random() - 0.5) * cell * 1.4, vx: -dir * cell * (1.8 + Math.random() * 2.4), vy: (Math.random() - 0.5) * cell * 1.5, life: 0.34, max: 0.34, size: cell * 0.085, color: COLORS[cur.type], g: 0 });
+              }
+            }
+          }
+          lastCurX = cur.x; lastCurY = cur.y; lastCurRot = cur.rot; lastCurType = cur.type;
+        }
+        break;
+      }
+      case 'rotate': {
+        Snd.play('rotate', { x: pxPos });
+        if (cur) {
+          const [pcx, pcy] = pieceCenter(cur);
+          const spinDir = (d && d.dir) || 1;
+          cam.vrot += spinDir * 0.036;
+          cam.vzoom += 0.028;
+          if (!low) {
+            fx.afterimages.push({ type: cur.type, x: lastCurX, y: lastCurY, rot: lastCurRot, t: 0, life: 0.22 });
+            if (fx.afterimages.length > 8) fx.afterimages.shift();
+          }
+          fx.spinRings.push({ x: pcx, y: pcy, color: COLORS[cur.type], dir: spinDir, t: 0, life: 0.34 });
+          burst(pcx, pcy, COLORS[cur.type], low ? 3 : 8, cell * 4.4, 0.38, 0);
+          lastCurX = cur.x; lastCurY = cur.y; lastCurRot = cur.rot; lastCurType = cur.type;
+        }
+        break;
+      }
+      case 'hold': {
+        Snd.play('hold');
+        cam.vzoom += 0.04;
+        if (cur) {
+          const [pcx, pcy] = pieceCenter(cur);
+          burst(pcx, pcy, COLORS[cur.type], low ? 4 : 10, cell * 4.5, 0.42, 0);
+          lastCurX = cur.x; lastCurY = cur.y; lastCurRot = cur.rot; lastCurType = cur.type;
+        }
+        break;
+      }
       case 'hardDrop': {
         lastWasHardDrop = true;
         Snd.play('hardDrop', { x: d.x + 1.5 });
@@ -662,25 +789,50 @@
         const cols = {};
         for (const [x, y] of d.trail) cols[x] = Math.min(cols[x] == null ? 99 : cols[x], y);
         const finTop = {};
-        for (const [x, y] of fin) finTop[x] = Math.min(finTop[x] == null ? 99 : finTop[x], y);
-        if (d.dist > 0) for (const x in cols) fx.streaks.push({ x: +x, y0: cols[x], y1: finTop[x], color: COLORS[d.type], t: 0, life: 0.3 });
+        let maxRow = 0, minCol = 99, maxCol = -99;
+        for (const [x, y] of fin) {
+          finTop[x] = Math.min(finTop[x] == null ? 99 : finTop[x], y);
+          if (y > maxRow) maxRow = y;
+          if (x < minCol) minCol = x;
+          if (x > maxCol) maxCol = x;
+        }
+        if (d.dist > 0) for (const x in cols) fx.streaks.push({ x: +x, y0: cols[x], y1: finTop[x], color: COLORS[d.type], t: 0, life: 0.34 });
         const occupied = new Set(fin.map((c) => c.join()));
         for (const [x, y] of fin) {
           if (occupied.has(`${x},${y + 1}`)) continue;
           const [px, py] = cellPos(x, y + 1);
-          burst(px + cell / 2, py, COLORS[d.type], fxLevel() === 'low' ? 3 : 8, cell * 6.5, 0.48, cell * 14);
+          burst(px + cell / 2, py, COLORS[d.type], low ? 3 : 10, cell * 7.2, 0.52, cell * 14);
         }
-        fx.shake = Math.max(fx.shake, Math.min(1 + d.dist * 0.2, 5));
-        fx.impactV += Math.min(30 + d.dist * 8, 200);
-        fx.aberr = Math.max(fx.aberr, Math.min(0.15 + d.dist * 0.03, 0.6));
+        // Tetris Effect 招牌硬降落地橫向光衝擊條與網格聲波
+        const landY = by + (maxRow - HIDDEN + 1) * cell;
+        const landX = bx + ((minCol + maxCol + 1) * 0.5) * cell;
+        fx.dropBars.push({ x: landX, y: landY, color: COLORS[d.type], t: 0, life: 0.38 });
+        fx.gridRipples.push({ x: landX, y: landY, color: COLORS[d.type], rMax: cell * 7.5, t: 0, life: 0.55 });
+        fx.shake = Math.max(fx.shake, Math.min(1.2 + d.dist * 0.22, 5.5));
+        fx.impactV += Math.min(35 + d.dist * 8.5, 220);
+        cam.vzoom += Math.min(0.14, 0.038 + d.dist * 0.005);
+        fx.aberr = Math.max(fx.aberr, Math.min(0.18 + d.dist * 0.032, 0.65));
+        synField.rush = Math.min(1.2, synField.rush + 0.14);
         break;
       }
       case 'lock': {
-        if (!lastWasHardDrop) { Snd.play('lock', { x: pxPos }); fx.impactV += 18; }
+        if (!lastWasHardDrop) { Snd.play('lock', { x: pxPos }); fx.impactV += 20; cam.vzoom += 0.025; }
         if (d.lines === 0) Snd.setBoost(0);
         lastWasHardDrop = false;
-        fx.lockFlash.push({ cells: d.cells, t: 0, life: 0.18 });
-        if (d.tspin && d.lines === 0) { Snd.play('tspinNoLines'); popup(['T-SPIN' + (d.mini ? ' MINI' : '')], '#d9a8ff'); }
+        const lockCol = d.type && COLORS[d.type] ? COLORS[d.type] : '#ffffff';
+        fx.lockFlash.push({ cells: d.cells, color: lockCol, t: 0, life: 0.28 });
+        // 落地共鳴波紋沿棋盤網格點陣擴散
+        if (d.cells && d.cells.length) {
+          let sx = 0, sy = 0;
+          for (const [cx, cy] of d.cells) { sx += cx + 0.5; sy += cy - HIDDEN + 0.5; }
+          fx.gridRipples.push({ x: bx + (sx / d.cells.length) * cell, y: by + (sy / d.cells.length) * cell, color: lockCol, rMax: cell * 5.2, t: 0, life: 0.48 });
+        }
+        if (d.tspin && d.lines === 0) {
+          Snd.play('tspinNoLines');
+          popup(['T-SPIN' + (d.mini ? ' MINI' : '')], '#d9a8ff');
+          fx.pulse = Math.min(1, fx.pulse + 0.35);
+        }
+        lastCurType = null;
         break;
       }
       case 'clear': {
@@ -695,24 +847,26 @@
         }
         Snd.setBoost(d.combo >= 2 ? d.combo : 0);
         levelStart.maxCombo = Math.max(levelStart.maxCombo, d.combo);
-        const low = fxLevel() === 'low';
         const cxB = bx + cell * 5;
         for (const row of d.rows) {
-          fx.flashes.push({ y: row.y, t: 0, life: 0.42 });
+          fx.flashes.push({ y: row.y, t: 0, life: 0.48 });
+          // Tetris Effect 電影級橫向變形鏡頭光矛（貫穿全畫面）
+          const ry = by + (row.y - HIDDEN + 0.5) * cell;
+          fx.anamorphic.push({ y: ry, power: n >= 4 || d.tspin ? 1.35 : 0.7 + n * 0.16, t: 0, life: n >= 4 ? 0.78 : 0.52 });
           for (let x = 0; x < W; x++) {
             const t = ID_TYPE[row.row[x]];
             if (!t) continue;
             const [px, py] = cellPos(x, row.y);
-            burst(px + cell / 2, py + cell / 2, COLORS[t], low ? 1 : 3, cell * (n >= 4 ? 14 : 8), 0.7, cell * 8);
+            burst(px + cell / 2, py + cell / 2, COLORS[t], low ? 1 : 4, cell * (n >= 4 ? 15.5 : 9), 0.78, cell * 7.5);
             // 方塊碎片：整格方塊旋轉著飛散
             if (!low || x % 2 === 0) {
               const dir = (px + cell / 2 - cxB) / (cell * 5);
-              const power = n >= 4 ? 1.6 : 1;
+              const power = n >= 4 ? 1.65 : 1.05;
               fx.shards.push({
                 type: t, x: px + cell / 2, y: py + cell / 2,
-                vx: (dir * 9 + (Math.random() - 0.5) * 6) * cell * power,
-                vy: -(6 + Math.random() * 8) * cell * power,
-                rot: 0, vr: (Math.random() - 0.5) * 14, s: 0.55 + Math.random() * 0.35, life: 0.9, max: 0.9,
+                vx: (dir * 9.5 + (Math.random() - 0.5) * 6) * cell * power,
+                vy: -(6.5 + Math.random() * 8.5) * cell * power,
+                rot: 0, vr: (Math.random() - 0.5) * 14, s: 0.55 + Math.random() * 0.35, life: 0.92, max: 0.92,
               });
             }
           }
@@ -727,12 +881,21 @@
         }
         fx.rowOff = off; fx.rowT = 0;
         const midY = (d.rows.reduce((a, r) => a + r.y, 0) / d.rows.length - HIDDEN + 0.5) * cell + by;
-        if (n >= 4 || d.tspin || d.pc) {
-          fx.waves.push({ x: cxB / vw, y: midY / vh, t: 0, life: 0.85, s: n >= 4 ? 1 : 0.7 });
-          fx.aberr = Math.max(fx.aberr, 1.2);
-          fx.flash = Math.max(fx.flash, 0.22);
+        fx.gridRipples.push({ x: cxB, y: midY, color: '#ffffff', rMax: cell * (9 + n * 3), t: 0, life: 0.72 });
+        synField.rush = Math.min(2.4, synField.rush + 0.45 + n * 0.35 + (d.combo || 0) * 0.14);
+        cam.vzoom += 0.08 + n * 0.048;
+        cam.fever = Math.min(1, cam.fever + 0.25 + n * 0.15 + (d.combo || 0) * 0.1);
+        if (n >= 4 || d.tspin || d.pc || d.zone) {
+          fx.waves.push({ x: cxB / vw, y: midY / vh, t: 0, life: 0.92, s: n >= 4 || d.zone ? 1.15 : 0.78 });
+          fx.aberr = Math.max(fx.aberr, n >= 4 || d.zone ? 1.35 : 1.0);
+          fx.flash = Math.max(fx.flash, n >= 4 || d.zone ? 0.26 : 0.18);
+          // 徑向星光速度線爆發
+          const slCount = low ? 10 : 28;
+          for (let i = 0; i < slCount; i++) {
+            fx.speedLines.push({ a: (i / slCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.2, len: 0.28 + Math.random() * 0.35, w: 1.2 + Math.random() * 2.2, t: 0, life: 0.55 + Math.random() * 0.25 });
+          }
         } else if (n >= 2) {
-          fx.waves.push({ x: cxB / vw, y: midY / vh, t: 0, life: 0.6, s: 0.35 });
+          fx.waves.push({ x: cxB / vw, y: midY / vh, t: 0, life: 0.65, s: 0.42 });
         }
         if (scene) scene.burst(Object.assign({}, d, { rows: d.rows.map((r) => ({ vy: r.y - HIDDEN })) }), boardInfo());
         const names = ['', 'SINGLE', 'DOUBLE', 'TRIPLE', 'TETRIS'];
@@ -743,11 +906,11 @@
         if (d.b2b) lines.push('BACK-TO-BACK');
         if (d.combo > 0) lines.push(`${d.combo} COMBO`);
         if (d.pc) lines.push('PERFECT CLEAR');
-        popup(lines, n >= 4 || d.tspin ? '#ffe98a' : '#ffffff');
-        fx.shake = Math.max(fx.shake, 3 + n * 2.5);
-        fx.pulse = Math.min(1, fx.pulse + 0.25 + n * 0.18);
-        if (n >= 4 || d.pc) fx.rings.push({ t: 0, life: 0.9 });
-        else if (n >= 2) fx.rings.push({ t: 0, life: 0.6, small: true });
+        popup(lines, d.zone ? '#e6f6ff' : n >= 4 || d.tspin ? '#ffe98a' : '#ffffff');
+        fx.shake = Math.max(fx.shake, 3 + n * 2.6);
+        fx.pulse = Math.min(1, fx.pulse + 0.3 + n * 0.2);
+        if (n >= 4 || d.pc || d.zone) fx.rings.push({ t: 0, life: 0.95 });
+        else if (n >= 2) fx.rings.push({ t: 0, life: 0.62, small: true });
         break;
       }
       case 'levelUp': {
@@ -755,6 +918,7 @@
         Snd.setBuild(false);
         intensity = musicStage();
         Snd.play('levelUp');
+        synField.rush = Math.min(2.5, synField.rush + 1.4);
         if (vs) {
           // 對戰：沒有過場、沒有減速獎勵，場景與音樂慢慢轉換
           Snd.playSong(nextSong(idx), musicStage(), musicRate());
@@ -782,20 +946,28 @@
         Snd.setZone(true); Snd.play('zoneStart');
         zoneFx.on = 1; zoneFx.crescendo = false;
         popup(['ZONE'], '#e6eeff');
-        fx.flash = Math.max(fx.flash, 0.35); fx.pulse = 1;
-        fx.waves.push({ x: (bx + cell * 5) / vw, y: (by + cell * 10) / vh, t: 0, life: 1.1, s: 1.2 });
+        fx.flash = Math.max(fx.flash, 0.38); fx.pulse = 1;
+        cam.vzoom += 0.16;
+        fx.anamorphic.push({ y: by + cell * 10, power: 1.4, t: 0, life: 0.9 });
+        fx.waves.push({ x: (bx + cell * 5) / vw, y: (by + cell * 10) / vh, t: 0, life: 1.15, s: 1.3 });
         if (navigator.vibrate && settings.haptics) navigator.vibrate([20, 40, 20]);
         break;
       case 'zoneLine': {
         Snd.play('zoneLine', d);
         zoneFx.hit = 1;
+        cam.vzoom += 0.06;
         const yb = by + cell * VIS;
-        for (let i = 0; i < 24; i++) addParticle({ x: bx + Math.random() * cell * 10, y: yb - Math.random() * cell * d.total, vx: (Math.random() - 0.5) * cell * 6, vy: -Math.random() * cell * 6, life: 0.8, max: 0.8, size: cell * 0.12, color: '#e6eeff', g: 0 });
+        fx.anamorphic.push({ y: yb - cell * (d.total - 0.5), power: 1.0, t: 0, life: 0.55 });
+        for (let i = 0; i < (low ? 10 : 28); i++) addParticle({ x: bx + Math.random() * cell * 10, y: yb - Math.random() * cell * d.total, vx: (Math.random() - 0.5) * cell * 7.5, vy: -Math.random() * cell * 7.5, life: 0.85, max: 0.85, size: cell * 0.13, color: '#e6f5ff', g: 0 });
         break;
       }
       case 'zoneEnd':
         Snd.setZone(false); zoneFx.crescendo = false;
-        if (d.lines) Snd.play('zoneEnd', d);
+        if (d.lines) {
+          Snd.play('zoneEnd', d);
+          synField.rush = Math.min(2.8, synField.rush + 1.8);
+          fx.anamorphic.push({ y: by + cell * (VIS - d.lines * 0.5), power: 1.6, t: 0, life: 0.95 });
+        }
         break;
       case 'garbageQueued':
         if (!vs) break;
@@ -866,6 +1038,8 @@
     levelStart = { time: 0, score: 0, lines: 0, maxCombo: 0 };
     tr = null;
     fx.particles.length = 0; fx.flashes.length = 0; fx.rings.length = 0; fx.streaks.length = 0; fx.popups.length = 0; fx.lockFlash.length = 0;
+    fx.afterimages.length = 0; fx.spinRings.length = 0; fx.dropBars.length = 0; fx.gridRipples.length = 0; fx.anamorphic.length = 0; fx.speedLines.length = 0;
+    cam.x = 0; cam.vx = 0; cam.rot = 0; cam.vrot = 0; cam.zoom = 0; cam.vzoom = 0; cam.fever = 0; synField.rush = 0;
     fx.shards.length = 0; fx.waves.length = 0; fx.missiles.length = 0; fx.aberr = 0; fx.flash = 0; fx.impact = 0; fx.impactV = 0; fx.rowT = 1;
     fx.shake = 0; fx.pulse = 0; overFade = 0; overShown = false; lastWasHardDrop = false;
     const idx = themeFor(lv);
@@ -1661,6 +1835,92 @@
   let beat = 0, midEnergy = 0, highEnergy = 0;
   let fftLast = 0, fftBass = 0, fftMid = 0, fftHigh = 0, beatSmooth = 0, midSmooth = 0, highSmooth = 0;
   let intensity = 0;
+  // 3D 景深共感覺光粒宇宙繪製（改用預繪快取光暈貼圖，大幅減少每幀漸層分配並維持 60fps）
+  const synCache = { key: '', imgs: null };
+  function buildSynSprite(col) {
+    const cv = document.createElement('canvas');
+    cv.width = 48; cv.height = 48;
+    const sg = cv.getContext('2d');
+    const gr = sg.createRadialGradient(24, 24, 0, 24, 24, 24);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.28, rgb(col, 0.78));
+    gr.addColorStop(0.62, rgb(col, 0.24));
+    gr.addColorStop(1, rgb(col, 0));
+    sg.fillStyle = gr;
+    sg.fillRect(0, 0, 48, 48);
+    return cv;
+  }
+  function getSynSprites(acCol, hiCol, altCol) {
+    const key = `${acCol[0] >> 3},${acCol[1] >> 3},${acCol[2] >> 3},${altCol[0] >> 3}`;
+    if (synCache.key !== key) {
+      synCache.key = key;
+      synCache.imgs = [buildSynSprite(acCol), buildSynSprite(hiCol), buildSynSprite(altCol)];
+    }
+    return synCache.imgs;
+  }
+  function drawSynField(front) {
+    if (!synField.init || !synField.pts.length) return;
+    const g = ctx;
+    const cx = game ? bx + cell * 5 : vw * 0.5;
+    const cy = game ? by + cell * 10 : vh * 0.5;
+    const focal = Math.min(vw, vh) * 0.62;
+    const zK = zoneFx.on;
+    const rush = synField.rush;
+    const acCol = zK > 0.2 ? mix(accent, [170, 235, 255], zK * 0.85) : accent;
+    const hiCol = mix(acCol, [255, 255, 255], 0.55);
+    const altCol = zK > 0.2 ? [210, 170, 255] : [255, 215, 130];
+    const sprites = getSynSprites(acCol, hiCol, altCol);
+
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (const p of synField.pts) {
+      const isFront = p.z < 1.15;
+      if (isFront !== front) continue;
+      const invZ = 1 / Math.max(0.16, p.z);
+      const sx = cx + p.x * focal * invZ - cam.x * (isFront ? 1.4 : 0.35);
+      const sy = cy + p.y * focal * invZ;
+      if (sx < -60 || sx > vw + 60 || sy < -60 || sy > vh + 60) { p.hasPrev = false; continue; }
+
+      // 前景光粒經過棋盤正中央時柔和淡出，確保方塊 100% 清晰銳利
+      let mask = 1;
+      if (front && game) {
+        const dx = Math.abs(sx - cx) / (cell * 5.8);
+        const dy = Math.abs(sy - cy) / (cell * 10.6);
+        const d = Math.max(dx, dy);
+        if (d < 1.0) mask = Math.max(0.08, (d - 0.55) / 0.45);
+      }
+
+      const depthA = Math.min(1, (3.2 - p.z) / 2.2) * Math.min(1, (p.z - 0.16) / 0.35);
+      const tw = 0.58 + 0.42 * Math.sin(p.ph);
+      const alpha = depthA * tw * mask * (0.28 + beat * 0.24 + midEnergy * 0.16 + cam.fever * 0.25 + zK * 0.28 + rush * 0.18);
+      if (alpha < 0.015) { p.px = sx; p.py = sy; p.hasPrev = true; continue; }
+
+      const idx = p.tint < 0.55 ? 0 : p.tint < 0.85 ? 1 : 2;
+      const col = idx === 0 ? acCol : idx === 1 ? hiCol : altCol;
+      const rad = p.r * invZ * (1.25 + beat * 0.45 + zK * 0.35) * (Math.min(vw, vh) / 720);
+
+      // 高速推進或 Zone 漩渦時繪製星光拖尾
+      if (p.hasPrev && (rush > 0.18 || zK > 0.2 || cam.fever > 0.35)) {
+        const ddx = sx - p.px, ddy = sy - p.py;
+        const dlen = ddx * ddx + ddy * ddy;
+        if (dlen > 1 && dlen < 12000) {
+          g.globalAlpha = 1;
+          g.strokeStyle = rgb(col, Math.min(0.68, alpha * 0.72));
+          g.lineWidth = Math.max(0.8, Math.min(3.2, rad * 0.55));
+          g.beginPath(); g.moveTo(p.px, p.py); g.lineTo(sx, sy); g.stroke();
+        }
+      }
+
+      const glowR = rad * (isFront ? 3.8 : 2.8);
+      g.globalAlpha = Math.min(1, alpha * 1.12);
+      g.drawImage(sprites[idx], sx - glowR, sy - glowR, glowR * 2, glowR * 2);
+
+      p.px = sx; p.py = sy; p.hasPrev = true;
+    }
+    g.globalAlpha = 1;
+    g.restore();
+  }
+
   function drawBackground(t) {
     const B = boardInfo();
     if (tr && tr.prev && tr.t >= TR_ARRIVE) {
@@ -1678,13 +1938,15 @@
     } else if (scene) {
       scene.draw(ctx, t, beat, B);
     }
-    // 場地後方光暈（隨節拍與中高頻呼吸）
+    // 遠景 3D 共感覺光粒
+    drawSynField(false);
+    // 場地後方光暈（隨節拍、Fever 與中高頻呼吸）
     if (!game) return;
     const cx = B.cx, cy = B.cy;
-    const rad = cell * (13.5 + fx.pulse * 5.5 + beat * 1.8 + midEnergy * 0.9);
+    const rad = cell * (13.8 + fx.pulse * 5.8 + beat * 2.1 + midEnergy * 1.1 + cam.fever * 2.4);
     const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    rg.addColorStop(0, rgb(accent, 0.17 + fx.pulse * 0.25 + beat * 0.08));
-    rg.addColorStop(0.55, rgb(accent, 0.06 + midEnergy * 0.04));
+    rg.addColorStop(0, rgb(accent, 0.19 + fx.pulse * 0.26 + beat * 0.09 + cam.fever * 0.1));
+    rg.addColorStop(0.55, rgb(accent, 0.07 + midEnergy * 0.05 + cam.fever * 0.05));
     rg.addColorStop(1, rgb(accent, 0));
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = rg; ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
@@ -1696,6 +1958,7 @@
     const x = bx, y = by, w = cell * 10, h = cell * VIS;
     const isLight = !!THEMES[themeIdx].light;
     const rad = cell * 0.28;
+    const now = performance.now();
 
     // 場地深色霧面玻璃底（在淺色水墨/竹林場景也維持極高方塊辨識度）
     g.save();
@@ -1713,16 +1976,35 @@
     g.fill();
     g.clip();
 
-    // 細緻微光網格 + 交點星點（比粗格線更俐落通透）
-    g.strokeStyle = 'rgba(255,255,255,0.036)'; g.lineWidth = 1;
+    // 細緻微光網格 + 聲波脈動交點星點（Tetris Effect 活體矩陣網格）
+    g.strokeStyle = `rgba(255,255,255,${0.036 + beat * 0.022})`; g.lineWidth = 1;
     g.beginPath();
     for (let i = 1; i < 10; i++) { g.moveTo(x + i * cell, y); g.lineTo(x + i * cell, y + h); }
     for (let j = 1; j < VIS; j++) { g.moveTo(x, y + j * cell); g.lineTo(x + w, y + j * cell); }
     g.stroke();
-    g.fillStyle = rgb(mix(accent, [255, 255, 255], 0.55), 0.14 + highEnergy * 0.14);
+
+    const baseDotCol = mix(accent, [255, 255, 255], 0.55);
+    const baseDotA = 0.14 + highEnergy * 0.16 + beat * 0.08;
+    const hasRipples = fx.gridRipples.length > 0;
     for (let i = 1; i < 10; i++) {
+      const gx = x + i * cell;
       for (let j = 1; j < VIS; j++) {
-        g.fillRect(x + i * cell - 0.75, y + j * cell - 0.75, 1.5, 1.5);
+        const gy = y + j * cell;
+        let boost = 0;
+        if (hasRipples) {
+          for (const rp of fx.gridRipples) {
+            const k = rp.t / rp.life;
+            const ringR = rp.rMax * k;
+            const d = Math.hypot(gx - rp.x, gy - rp.y);
+            const diff = Math.abs(d - ringR);
+            if (diff < cell * 1.45) {
+              boost = Math.max(boost, (1 - diff / (cell * 1.45)) * (1 - k));
+            }
+          }
+        }
+        const sz = 1.5 + boost * 3.0;
+        g.fillStyle = rgb(boost > 0.15 ? [255, 255, 255] : baseDotCol, Math.min(0.95, baseDotA + boost * 0.8));
+        g.fillRect(gx - sz * 0.5, gy - sz * 0.5, sz, sz);
       }
     }
 
@@ -1734,7 +2016,7 @@
       if (topUsed < H) break;
     }
     if (topUsed < HIDDEN + 5) {
-      const danger = (1 - (topUsed - HIDDEN) / 5) * (0.45 + 0.55 * Math.sin(performance.now() / 160));
+      const danger = (1 - (topUsed - HIDDEN) / 5) * (0.45 + 0.55 * Math.sin(now / 160));
       const dg = g.createLinearGradient(0, y, 0, y + cell * 4.5);
       dg.addColorStop(0, `rgba(255,60,85,${0.34 * danger})`);
       dg.addColorStop(1, 'rgba(255,60,85,0)');
@@ -1742,26 +2024,69 @@
     }
 
     // 底部音樂能量反光條
-    const eqH = cell * (0.65 + beat * 1.1 + midEnergy * 0.5);
+    const eqH = cell * (0.72 + beat * 1.25 + midEnergy * 0.6 + cam.fever * 0.5);
     const eqG = g.createLinearGradient(0, y + h, 0, y + h - eqH);
-    eqG.addColorStop(0, rgb(accent, 0.24 + beat * 0.24));
+    eqG.addColorStop(0, rgb(accent, 0.26 + beat * 0.28 + cam.fever * 0.16));
     eqG.addColorStop(1, rgb(accent, 0));
     g.globalCompositeOperation = 'lighter';
     g.fillStyle = eqG; g.fillRect(x, y + h - eqH, w, eqH);
     g.globalCompositeOperation = 'source-over';
     g.restore();
 
-    // 場地發光外框
-    g.shadowColor = rgb(accent, 0.92); g.shadowBlur = cell * (0.45 + beat * 0.55 + fx.pulse * 0.65);
-    g.strokeStyle = rgb(mix(accent, [255, 255, 255], beat * 0.35 + fx.pulse * 0.25), 0.72 + beat * 0.28);
-    g.lineWidth = 2;
+    // Tetris Effect 雙側即時音訊光譜能量軌（緊貼棋盤左右外側脈動）
+    if (fxLevel() !== 'low') {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      const segH = h / SPEC_N;
+      const feverMix = Math.min(1, cam.fever + zoneFx.on * 0.65);
+      for (let i = 0; i < SPEC_N; i++) {
+        const energy = specSmooth[i];
+        if (energy < 0.03) continue;
+        const barY = y + h - (i + 0.5) * segH;
+        const barLen = cell * (0.12 + energy * (0.62 + cam.fever * 0.35 + zoneFx.on * 0.25));
+        const barT = Math.max(2, segH * 0.42);
+        let barCol = accent;
+        if (zoneFx.on > 0.2) {
+          barCol = mix(accent, [175, 240, 255], zoneFx.on * 0.85);
+        } else if (feverMix > 0.25) {
+          const hue = (now * 0.12 + i * 16) % 360;
+          g.fillStyle = `hsla(${hue},95%,72%,${0.28 + energy * 0.56})`;
+          g.fillRect(x - 3 - barLen, barY - barT / 2, barLen, barT);
+          g.fillRect(x + w + 3, barY - barT / 2, barLen, barT);
+          continue;
+        }
+        const alpha = 0.22 + energy * 0.58;
+        const cHi = mix(barCol, [255, 255, 255], energy * 0.55);
+        const lGr = g.createLinearGradient(x - 2, 0, x - 2 - barLen, 0);
+        lGr.addColorStop(0, rgb(cHi, alpha));
+        lGr.addColorStop(1, rgb(barCol, 0));
+        g.fillStyle = lGr;
+        g.fillRect(x - 2 - barLen, barY - barT / 2, barLen, barT);
+
+        const rGr = g.createLinearGradient(x + w + 2, 0, x + w + 2 + barLen, 0);
+        rGr.addColorStop(0, rgb(cHi, alpha));
+        rGr.addColorStop(1, rgb(barCol, 0));
+        g.fillStyle = rGr;
+        g.fillRect(x + w + 2, barY - barT / 2, barLen, barT);
+      }
+      g.restore();
+    }
+
+    // 場地發光外框（連擊 Fever / Zone 時進階光環）
+    const borderCol = zoneFx.on > 0.2
+      ? mix(accent, [205, 245, 255], zoneFx.on * 0.9)
+      : mix(accent, [255, 255, 255], beat * 0.38 + fx.pulse * 0.28 + cam.fever * 0.25);
+    g.shadowColor = rgb(borderCol, 0.95);
+    g.shadowBlur = cell * (0.48 + beat * 0.62 + fx.pulse * 0.72 + cam.fever * 0.45 + zoneFx.on * 0.55);
+    g.strokeStyle = rgb(borderCol, 0.76 + beat * 0.24);
+    g.lineWidth = 2 + cam.fever * 0.8 + zoneFx.on * 0.6;
     rr(g, x - 1, y - 1, w + 2, h + 2, rad); g.stroke();
     g.shadowBlur = 0;
 
     // 四角精緻光束括號
-    const cl = cell * 0.72;
-    g.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.7), 0.92);
-    g.lineWidth = 2.4; g.lineCap = 'round';
+    const cl = cell * 0.74;
+    g.strokeStyle = rgb(mix(borderCol, [255, 255, 255], 0.72), 0.94);
+    g.lineWidth = 2.5; g.lineCap = 'round';
     g.beginPath();
     g.moveTo(x - 1, y + cl); g.lineTo(x - 1, y - 1); g.lineTo(x + cl, y - 1);
     g.moveTo(x + w - cl, y - 1); g.lineTo(x + w + 1, y - 1); g.lineTo(x + w + 1, y + cl);
@@ -2001,30 +2326,122 @@
     const z = game.zone;
     const k = zoneFx.on;
     if (k <= 0.01) return;
-    ctx.fillStyle = `rgba(6,10,30,${0.42 * k})`;
-    ctx.fillRect(0, 0, vw, vh);
+    const g = ctx;
+    const now = performance.now() / 1000;
+    const cx = bx + cell * 5, cy = by + cell * 10;
+
+    // 凝時深藍宇宙壓暗層
+    g.fillStyle = `rgba(4,9,28,${0.44 * k})`;
+    g.fillRect(0, 0, vw, vh);
+
+    // Tetris Effect 招牌 ZONE 超空間光環（緩慢旋轉的同心幾何星環與冰藍光芒）
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const r = cell * (8.5 + i * 4.4 + Math.sin(now * 1.4 + i) * 0.55);
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(now * (i % 2 === 0 ? 0.14 : -0.1) + i);
+      g.strokeStyle = i === 1 ? `rgba(180,235,255,${0.26 * k})` : `rgba(150,185,255,${0.18 * k})`;
+      g.lineWidth = (2.2 - i * 0.45);
+      g.setLineDash([cell * (2.4 - i * 0.4), cell * (1.2 + i * 0.35)]);
+      g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke();
+      g.restore();
+    }
+    g.setLineDash([]);
+    // 柔和外擴星白光暈
+    const zrg = g.createRadialGradient(cx, cy, cell * 4, cx, cy, cell * 22);
+    zrg.addColorStop(0, `rgba(185,238,255,${0.14 * k})`);
+    zrg.addColorStop(0.55, `rgba(120,175,255,${0.08 * k})`);
+    zrg.addColorStop(1, 'rgba(120,175,255,0)');
+    g.fillStyle = zrg;
+    g.fillRect(0, 0, vw, vh);
+    g.restore();
+
     if (z) {
       const m = Math.max(0, z.t / z.max);
-      const barH = cell * 0.2;
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
-      rr(ctx, bx, by - cell * 0.48, cell * 10, barH, barH / 2); ctx.fill();
-      ctx.fillStyle = m < 0.15 ? '#ffd27a' : '#eef5ff';
-      rr(ctx, bx, by - cell * 0.48, Math.max(barH, cell * 10 * m), barH, barH / 2); ctx.fill();
+      const barH = cell * 0.22;
+      const barY = by - cell * 0.52;
+      const barW = Math.max(barH, cell * 10 * m);
+      g.fillStyle = 'rgba(255,255,255,0.16)';
+      rr(g, bx, barY, cell * 10, barH, barH / 2); g.fill();
+      g.save();
+      g.shadowColor = m < 0.18 ? '#ffd27a' : '#bce8ff';
+      g.shadowBlur = cell * 0.45;
+      g.fillStyle = m < 0.18 ? '#ffd27a' : '#eef7ff';
+      rr(g, bx, barY, barW, barH, barH / 2); g.fill();
+      // 倒數條尾端亮星尖點
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(bx + barW - barH * 0.4, barY + barH * 0.5, barH * 0.9, 0, TAU); g.fill();
+      g.restore();
     }
   }
 
   function drawEffects() {
     const g = ctx;
+
+    // 1. 移動與旋轉殘影（微共感覺光影拖曳）
+    if (fx.afterimages.length) {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      for (const aImg of fx.afterimages) {
+        const k = 1 - aImg.t / aImg.life;
+        const c = hex(COLORS[aImg.type]);
+        g.fillStyle = rgb(c, k * k * 0.26);
+        g.strokeStyle = rgb(mix(c, [255, 255, 255], 0.55), k * k * 0.42);
+        g.lineWidth = 1.2;
+        for (const [cx, cy] of SHAPES[aImg.type][aImg.rot]) {
+          const gy = aImg.y + cy;
+          if (gy < HIDDEN) continue;
+          const [px, py] = cellPos(aImg.x + cx, gy);
+          rr(g, px + 1.5, py + 1.5, cell - 3, cell - 3, cell * 0.2);
+          g.fill(); g.stroke();
+        }
+      }
+      g.restore();
+    }
+
+    // 2. Tetris Effect 招牌方塊鎖定輪廓發光（白心＋主題色霓虹邊框閃爍）
     for (const f of fx.lockFlash) {
-      const a = 1 - f.t / f.life;
-      g.fillStyle = `rgba(255,255,255,${a * 0.58})`;
+      const k = f.t / f.life;
+      const a = (1 - k) * (1 - k);
+      const col = hex(f.color || '#ffffff');
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = `rgba(255,255,255,${a * 0.52})`;
+      g.strokeStyle = rgb(mix(col, [255, 255, 255], 0.55), a * 0.95);
+      g.lineWidth = Math.max(1.5, cell * 0.11 * (1 - k * 0.5));
+      g.shadowColor = rgb(col, 0.9);
+      g.shadowBlur = cell * 0.55 * a;
       for (const [x, y] of f.cells) {
         if (y < HIDDEN) continue;
         const [px, py] = cellPos(x, y);
-        rr(g, px + 1, py + 1, cell - 2, cell - 2, cell * 0.2); g.fill();
+        const pad = 1 - k * cell * 0.08;
+        rr(g, px + pad, py + pad, cell - pad * 2, cell - pad * 2, cell * 0.2);
+        g.fill(); g.stroke();
       }
+      g.restore();
     }
+
     g.globalCompositeOperation = 'lighter';
+
+    // 3. 旋轉光環弧線
+    for (const sr of fx.spinRings) {
+      const k = sr.t / sr.life;
+      const a = (1 - k) * (1 - k);
+      const c = hex(sr.color);
+      const r = cell * (0.95 + k * 1.85);
+      const baseA = k * 3.2 * (sr.dir || 1);
+      g.strokeStyle = rgb(mix(c, [255, 255, 255], 0.5), a * 0.85);
+      g.lineWidth = Math.max(1.2, cell * 0.14 * (1 - k));
+      g.lineCap = 'round';
+      g.beginPath(); g.arc(sr.x, sr.y, r, baseA, baseA + Math.PI * 1.15); g.stroke();
+      g.beginPath(); g.arc(sr.x, sr.y, r * 0.78, baseA + Math.PI, baseA + Math.PI * 1.9); g.stroke();
+    }
+    g.lineCap = 'butt';
+
+    // 4. 硬降垂直光軌
     for (const s of fx.streaks) {
       const a = (1 - s.t / s.life);
       const a2 = a * a;
@@ -2033,44 +2450,114 @@
       const gr = g.createLinearGradient(0, py0, 0, py1);
       const c = hex(s.color);
       gr.addColorStop(0, rgb(c, 0));
-      gr.addColorStop(0.75, rgb(c, 0.32 * a2));
-      gr.addColorStop(1, rgb(mix(c, [255, 255, 255], 0.45), 0.65 * a2));
+      gr.addColorStop(0.72, rgb(c, 0.36 * a2));
+      gr.addColorStop(1, rgb(mix(c, [255, 255, 255], 0.5), 0.75 * a2));
       g.fillStyle = gr;
-      const w = cell * (0.55 + 0.3 * a);
+      const w = cell * (0.58 + 0.34 * a);
       g.fillRect(px + (cell - w) / 2, py0, w, py1 - py0);
     }
+
+    // 5. 硬降落地橫向光衝擊條
+    for (const db of fx.dropBars) {
+      const k = db.t / db.life;
+      const a = (1 - k) * (1 - k);
+      const c = hex(db.color);
+      const hw = cell * (1.8 + k * 6.8);
+      const hh = cell * (0.26 * (1 - k * 0.65));
+      const gr = g.createLinearGradient(db.x - hw, 0, db.x + hw, 0);
+      gr.addColorStop(0, rgb(c, 0));
+      gr.addColorStop(0.35, rgb(c, a * 0.65));
+      gr.addColorStop(0.5, `rgba(255,255,255,${a * 0.95})`);
+      gr.addColorStop(0.65, rgb(c, a * 0.65));
+      gr.addColorStop(1, rgb(c, 0));
+      g.fillStyle = gr;
+      g.fillRect(db.x - hw, db.y - hh, hw * 2, hh * 2);
+    }
+
+    // 6. 消行熾白光帶 + 全畫面電影變形鏡頭光矛（Anamorphic Flare）
     for (const f of fx.flashes) {
       const k = f.t / f.life;
       const a = (1 - k) * (1 - k);
       const y = by + (f.y - HIDDEN) * cell + cell / 2;
-      const hh = cell * (0.65 + k * 1.75);
+      const hh = cell * (0.68 + k * 1.9);
       const gr = g.createLinearGradient(0, y - hh, 0, y + hh);
       gr.addColorStop(0, rgb(accent, 0));
-      gr.addColorStop(0.35, rgb(accent, a * 0.45));
+      gr.addColorStop(0.35, rgb(accent, a * 0.48));
       gr.addColorStop(0.5, `rgba(255,255,255,${a})`);
-      gr.addColorStop(0.65, rgb(accent, a * 0.45));
+      gr.addColorStop(0.65, rgb(accent, a * 0.48));
       gr.addColorStop(1, rgb(accent, 0));
-      g.fillStyle = gr; g.fillRect(bx - cell * k * 1.4, y - hh, cell * 10 + cell * 2.8 * k, hh * 2);
+      g.fillStyle = gr; g.fillRect(bx - cell * k * 1.6, y - hh, cell * 10 + cell * 3.2 * k, hh * 2);
     }
+    for (const af of fx.anamorphic) {
+      const k = af.t / af.life;
+      const a = (1 - k) * (1 - k) * Math.min(1.2, af.power);
+      const span = vw * (0.55 + k * 0.7);
+      const cx = bx + cell * 5;
+      const coreH = Math.max(1.5, cell * 0.18 * (1 - k * 0.65) * af.power);
+      const haloH = cell * (0.95 + k * 1.3) * af.power;
+      const col = zoneFx.on > 0.25 ? [190, 240, 255] : accent;
+      // 寬幅光暈翼
+      const hGr = g.createLinearGradient(cx - span, 0, cx + span, 0);
+      hGr.addColorStop(0, rgb(col, 0));
+      hGr.addColorStop(0.38, rgb(col, a * 0.26));
+      hGr.addColorStop(0.5, `rgba(255,255,255,${a * 0.52})`);
+      hGr.addColorStop(0.62, rgb(col, a * 0.26));
+      hGr.addColorStop(1, rgb(col, 0));
+      g.fillStyle = hGr;
+      g.fillRect(cx - span, af.y - haloH, span * 2, haloH * 2);
+      // 細銳白光矛心
+      const cGr = g.createLinearGradient(cx - span * 0.88, 0, cx + span * 0.88, 0);
+      cGr.addColorStop(0, 'rgba(255,255,255,0)');
+      cGr.addColorStop(0.42, `rgba(255,255,255,${a * 0.85})`);
+      cGr.addColorStop(0.5, `rgba(255,255,255,${Math.min(1, a * 1.1)})`);
+      cGr.addColorStop(0.58, `rgba(255,255,255,${a * 0.85})`);
+      cGr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = cGr;
+      g.fillRect(cx - span * 0.88, af.y - coreH, span * 1.76, coreH * 2);
+    }
+
+    // 7. 大消行徑向星光速度線
+    if (fx.speedLines.length) {
+      const cx = bx + cell * 5, cy = by + cell * 10;
+      const maxR = Math.hypot(vw, vh) * 0.62;
+      g.lineCap = 'round';
+      for (const sl of fx.speedLines) {
+        const k = sl.t / sl.life;
+        const a = (1 - k) * (1 - k);
+        const r0 = cell * 4.5 + maxR * k * 0.85;
+        const r1 = r0 + maxR * sl.len * (1 - k * 0.45);
+        g.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.55), a * 0.62);
+        g.lineWidth = sl.w * (1 - k * 0.5);
+        g.beginPath();
+        g.moveTo(cx + Math.cos(sl.a) * r0, cy + Math.sin(sl.a) * r0);
+        g.lineTo(cx + Math.cos(sl.a) * r1, cy + Math.sin(sl.a) * r1);
+        g.stroke();
+      }
+      g.lineCap = 'butt';
+    }
+
+    // 8. 衝擊光環
     for (const r of fx.rings) {
       const k = r.t / r.life;
       const cx = bx + cell * 5, cy = by + cell * 10;
-      const rad = cell * (r.small ? 4 : 5) + cell * (r.small ? 11 : 23) * k * (2 - k);
-      g.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.35), (1 - k) * 0.92);
-      g.lineWidth = cell * (r.small ? 0.24 : 0.68) * (1 - k) + 1;
+      const rad = cell * (r.small ? 4 : 5) + cell * (r.small ? 11 : 24) * k * (2 - k);
+      g.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.4), (1 - k) * 0.94);
+      g.lineWidth = cell * (r.small ? 0.24 : 0.72) * (1 - k) + 1;
       g.beginPath(); g.arc(cx, cy, rad, 0, 6.283); g.stroke();
     }
-    // 菱形星火＋柔光粒子（取代單調方形粒子）
+
+    // 9. 菱形星火＋十字閃耀粒子
     for (const p of fx.particles) {
       const a = Math.max(0, p.life / p.max);
       const c = hex(p.color);
-      const r = p.size * (0.55 + a * 0.55);
-      g.fillStyle = rgb(mix(c, [255, 255, 255], a * 0.45), Math.min(1, a * 1.1));
+      const r = p.size * (0.55 + a * 0.62);
+      g.fillStyle = rgb(mix(c, [255, 255, 255], a * 0.5), Math.min(1, a * 1.15));
       g.beginPath();
       g.moveTo(p.x, p.y - r); g.lineTo(p.x + r * 0.72, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r * 0.72, p.y);
       g.closePath(); g.fill();
     }
     g.globalCompositeOperation = 'source-over';
+
     for (const p of fx.shards) {
       const a = Math.min(1, p.life / p.max * 1.6);
       ctx.save();
@@ -2082,19 +2569,19 @@
     for (const pop of fx.popups) {
       const k = pop.t / pop.life;
       const a = k < 0.12 ? k / 0.12 : Math.max(0, 1 - (k - 0.55) / 0.45);
-      const sc = k < 0.12 ? 1.32 - ease(k / 0.12) * 0.32 : 1;
-      const cx = bx + cell * 5, cy = by + cell * 7 - k * cell * 1.3;
+      const sc = k < 0.12 ? 1.36 - ease(k / 0.12) * 0.36 : 1;
+      const cx = bx + cell * 5, cy = by + cell * 7 - k * cell * 1.35;
       pop.lines.forEach((ln, i) => {
         ctx.save();
         ctx.globalAlpha = a;
         ctx.translate(cx, cy + (i ? cell * (0.55 + i) : 0));
         ctx.scale(sc, sc);
-        const fsz = i === 0 ? cell * 1.18 : cell * 0.72;
+        const fsz = i === 0 ? cell * 1.22 : cell * 0.74;
         ctx.font = `800 ${fsz}px system-ui, -apple-system, "Noto Sans TC", sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.lineWidth = Math.max(2, fsz * 0.14); ctx.strokeStyle = 'rgba(4,6,18,0.65)'; ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(2, fsz * 0.14); ctx.strokeStyle = 'rgba(4,6,18,0.68)'; ctx.lineJoin = 'round';
         ctx.strokeText(ln, 0, 0);
-        ctx.shadowColor = pop.color; ctx.shadowBlur = cell * 0.75;
+        ctx.shadowColor = pop.color; ctx.shadowBlur = cell * 0.85;
         ctx.fillStyle = i === 0 ? pop.color : '#fff';
         ctx.fillText(ln, 0, 0);
         ctx.restore();
@@ -2130,21 +2617,35 @@
       drawBackground(t);
     }
     if (settings.showFps) drawFps();
-    if (!game) return;
+    if (!game) {
+      drawSynField(true);
+      return;
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawZoneOverlay();
     ctx.save();
     if (fx.shake > 0.3) ctx.translate((Math.random() - 0.5) * fx.shake, (Math.random() - 0.5) * fx.shake);
+
+    // 3D 活體運鏡：棋盤微傾、平移回彈、節拍與 Zone 呼吸縮放（HUD 維持清晰穩定）
+    const boardCx = bx + cell * 5, boardCy = by + cell * 10;
+    const zoneZoom = zoneFx.on * (0.028 + 0.006 * Math.sin(t / 700));
+    const liveScale = 1 + cam.zoom + beat * 0.0055 + zoneZoom;
     ctx.save();
-    ctx.translate(0, Math.max(-cell * 0.25, Math.min(cell * 0.45, fx.impact)));
+    ctx.translate(boardCx + cam.x, boardCy + Math.max(-cell * 0.25, Math.min(cell * 0.45, fx.impact)));
+    if (Math.abs(cam.rot) > 0.0002) ctx.rotate(cam.rot);
+    if (Math.abs(liveScale - 1) > 0.0002) ctx.scale(liveScale, liveScale);
+    ctx.translate(-boardCx, -boardCy);
     drawWell();
     ctx.save();
     ctx.beginPath(); ctx.rect(bx - 2, by - cell * 1.5, cell * 10 + 4, cell * VIS + cell * 1.5 + 4); ctx.clip();
     drawBoard();
     if (mode !== 'countdown') drawPiece();
     ctx.restore();
-    ctx.restore();
     drawEffects();
+    ctx.restore();
+
+    // 近景 3D 共感覺光粒穿梭於棋盤兩側
+    drawSynField(true);
     if (scene && scene.drawFront) scene.drawFront(ctx, t);
     drawHud();
     if (vs) { drawGarbageMeter(); drawMissiles(); }
@@ -2203,6 +2704,10 @@
         fftLast = ts;
         const e = Snd.energyLevels ? Snd.energyLevels() : { bass: Snd.bassLevel(), mid: 0, high: 0 };
         fftBass = e.bass; fftMid = e.mid; fftHigh = e.high;
+        if (Snd.spectrumBars) {
+          const bars = Snd.spectrumBars(SPEC_N);
+          for (let i = 0; i < SPEC_N; i++) specSmooth[i] = Math.max(bars[i], specSmooth[i] * 0.78);
+        }
       }
       beatSmooth = Math.max(fftBass, beatSmooth * Math.pow(0.004, dt / 1000));
       midSmooth = Math.max(fftMid, midSmooth * Math.pow(0.015, dt / 1000));
@@ -2211,6 +2716,12 @@
     } else {
       beat = bi.playing ? Math.exp(-bi.phase * 5) * (bi.drums ? 1 : 0.55) : 0;
       midEnergy = beat * 0.5; highEnergy = beat * 0.4;
+      // 即使靜音或未播放，雙側光譜軌仍有柔和律動微光
+      const decay = Math.pow(0.05, dt / 1000);
+      for (let i = 0; i < SPEC_N; i++) {
+        const wave = 0.08 + 0.14 * Math.max(0, Math.sin(ts / 380 - i * 0.34)) + beat * (1 - i / SPEC_N) * 0.65;
+        specSmooth[i] = Math.max(wave, specSmooth[i] * decay);
+      }
     }
     const zOn = game && game.zone ? 1 : 0;
     zoneFx.on += (zOn - zoneFx.on) * Math.min(1, dt / 250);
@@ -2225,6 +2736,7 @@
     }
     if (prevScene) prevScene.update(sdt);
     if (tr && tr.prev) tr.prev.update(dt);
+    updateSynField(dt);
     updateFx(dt);
     render(ts);
     if (post && mode === 'playing' && !window.__noPerfGuard) {
@@ -2240,13 +2752,15 @@
     }
     if (post) {
       const ok = post.render(canvas, {
-        bloom: (0.48 + beat * 0.28 + midEnergy * 0.1 + fx.pulse * 0.46) * bloomScale(),
-        thr: 0.62,
+        bloom: (0.52 + beat * 0.3 + midEnergy * 0.12 + fx.pulse * 0.5 + cam.fever * 0.16 + zoneFx.on * 0.18) * bloomScale(),
+        thr: 0.6,
         aberr: fx.aberr,
         vig: 0.42,
         flash: fx.flash,
-        grain: 0.028,
+        grain: 0.026,
         zone: zoneFx.on,
+        fever: cam.fever,
+        beat,
         accent: [accent[0] / 255, accent[1] / 255, accent[2] / 255],
         waves: fx.waves.slice(-3).map((w) => {
           const k = w.t / w.life;

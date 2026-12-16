@@ -66,6 +66,8 @@ uniform float uVig;
 uniform float uFlash;
 uniform float uGrain;
 uniform float uZone;
+uniform float uFever;
+uniform float uBeat;
 uniform vec3 uAccent;
 uniform float uTime;
 uniform vec2 uAspect;
@@ -82,41 +84,61 @@ vec2 wave(vec2 uv, vec4 w) {
   if (abs(diff) > width) return vec2(0.0);
   float x = diff / width;
   float k = (1.0 - x * x);
-  return (d / max(dist, 0.0001)) / uAspect * sin(x * 3.14159) * k * w.w * 0.021;
+  return (d / max(dist, 0.0001)) / uAspect * sin(x * 3.14159) * k * w.w * 0.022;
 }
 
-// 柔和電影高光肩部：防止強烈泛光把色彩洗成死白
+// 柔和電影高光肩部：保留鮮明飽和度並防止過曝死白
 vec3 softHighlight(vec3 c) {
-  return c / (1.0 + max(c - 0.85, 0.0) * 0.42);
+  return c / (1.0 + max(c - 0.88, 0.0) * 0.38);
 }
 
 void main() {
   vec2 off = wave(vUv, uW0) + wave(vUv, uW1) + wave(vUv, uW2);
   vec2 uv = vUv - off;
-  float ab = (uAberr + length(off) * 42.0 + uZone * 0.12) * 0.006;
   vec2 dc = uv - 0.5;
+  float edge = smoothstep(0.26, 0.88, length(dc * vec2(1.06, 0.94)));
+  float ab = (uAberr + length(off) * 44.0 + uZone * 0.24 * edge + uFever * 0.14 * edge) * 0.0062;
   vec3 col;
   col.r = texture2D(uScene, uv + dc * ab).r;
   col.g = texture2D(uScene, uv).g;
   col.b = texture2D(uScene, uv - dc * ab).b;
 
-  vec3 bloom = texture2D(uBloom1, uv).rgb * 0.68 + texture2D(uBloom2, uv).rgb * 0.72;
-  col += bloom * uBloom;
-  col += vec3(length(off) * 18.0) * 0.2;
+  // Zone 時停超空間：外圍徑向殘影拉伸，中央棋盤依然銳利
+  if (uZone > 0.02 && edge > 0.01) {
+    vec2 rdir = dc * (0.016 * uZone * edge);
+    vec3 rblur = (texture2D(uScene, uv - rdir).rgb + texture2D(uScene, uv - rdir * 2.0).rgb) * 0.5;
+    col = mix(col, rblur, uZone * edge * 0.42);
+  }
 
-  // Zone 冰藍凝時色調
+  // 雙層光暈：q1 細緻晶光 + e1 寬幅變形鏡頭橫向暈光
+  vec3 b1 = texture2D(uBloom1, uv).rgb;
+  vec3 b2 = texture2D(uBloom2, uv).rgb;
+  vec3 bloom = b1 * 0.72 + b2 * (0.78 + uFever * 0.22 + uBeat * 0.14);
+  col += bloom * uBloom;
+  col += vec3(length(off) * 20.0) * 0.24;
+
+  // Fever / Combo 鮮活飽和提亮
+  if (uFever > 0.01) {
+    float l0 = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(l0), col, 1.0 + uFever * 0.22);
+    col += uAccent * edge * uFever * 0.065;
+  }
+
+  // Zone 冰藍星白凝時色調與外圍稜鏡光環
   if (uZone > 0.005) {
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
-    vec3 cool = mix(vec3(luma), col, 0.65) * vec3(0.88, 0.96, 1.12);
-    col = mix(col, cool, uZone * 0.55);
+    vec3 cool = mix(vec3(luma), col, 0.68) * vec3(0.88, 0.97, 1.15);
+    col = mix(col, cool, uZone * 0.58);
+    vec3 prism = vec3(0.45 + 0.35 * sin(uTime * 1.4 + uv.x * 4.0), 0.85, 1.0);
+    col += prism * edge * edge * uZone * 0.16;
   }
 
   col = softHighlight(col);
 
-  // 柔和暗角（邊緣微帶主題色深邃感）
-  float v = smoothstep(1.08, 0.34, length((vUv - 0.5) * vec2(1.08, 0.94)));
+  // 柔和暗角（邊緣微帶主題色與節拍脈動）
+  float v = smoothstep(1.10, 0.32, length(dc * vec2(1.06, 0.94)));
   col *= mix(1.0, v, uVig);
-  col += uAccent * (1.0 - v) * 0.025 * uBloom;
+  col += uAccent * (1.0 - v) * (0.032 + uBeat * 0.025) * uBloom;
 
   col = mix(col, vec3(1.0), uFlash);
   float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
@@ -132,7 +154,7 @@ uniform sampler2D uBloom2;
 uniform float uBloom;
 uniform float uFlash;
 void main() {
-  vec3 b = texture2D(uBloom1, vUv).rgb * 0.72 + texture2D(uBloom2, vUv).rgb * 0.74;
+  vec3 b = texture2D(uBloom1, vUv).rgb * 0.72 + texture2D(uBloom2, vUv).rgb * 0.78;
   vec3 col = mix(b * uBloom, vec3(1.0), uFlash);
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -155,7 +177,7 @@ void main() {
         bright: this.program(BRIGHT, ['uTex', 'uTexel', 'uThr']),
         blur: this.program(BLUR, ['uTex', 'uDir']),
         copy: this.program(COPY, ['uTex', 'uTexel']),
-        comp: this.program(COMPOSITE, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uAberr', 'uVig', 'uFlash', 'uGrain', 'uZone', 'uAccent', 'uTime', 'uAspect', 'uW0', 'uW1', 'uW2']),
+        comp: this.program(COMPOSITE, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uAberr', 'uVig', 'uFlash', 'uGrain', 'uZone', 'uFever', 'uBeat', 'uAccent', 'uTime', 'uAspect', 'uW0', 'uW1', 'uW2']),
         light: this.program(LIGHT_COMP, ['uBloom1', 'uBloom2', 'uBloom', 'uFlash']),
       };
       this.lightMode = false;
@@ -232,11 +254,12 @@ void main() {
       gl.bindTexture(gl.TEXTURE_2D, tex);
     }
 
-    blur(a, b, radius) {
+    blur(a, b, rx, ry) {
       const gl = this.gl;
       const P = this.progs.blur;
-      this.pass(P, b, (u) => { this.bind(0, a.tex); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uDir, radius / a.w, 0); });
-      this.pass(P, a, (u) => { this.bind(0, b.tex); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uDir, 0, radius / b.h); });
+      const radY = ry != null ? ry : rx;
+      this.pass(P, b, (u) => { this.bind(0, a.tex); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uDir, rx / a.w, 0); });
+      this.pass(P, a, (u) => { this.bind(0, b.tex); gl.uniform1i(u.uTex, 0); gl.uniform2f(u.uDir, 0, radY / b.h); });
     }
 
     setLight(on) { if (this.lightMode !== !!on) { this.lightMode = !!on; this.w = 0; this.h = 0; } }
@@ -266,7 +289,7 @@ void main() {
         this.bind(0, this.q1.tex); gl.uniform1i(u.uTex, 0);
         gl.uniform2f(u.uTexel, 1 / this.q1.w, 1 / this.q1.h);
       });
-      this.blur(this.e1, this.e2, 2.8);
+      this.blur(this.e1, this.e2, 3.8, 2.2);
       this.pass(this.progs.light, null, (u) => {
         this.bind(1, this.q1.tex); gl.uniform1i(u.uBloom1, 1);
         this.bind(2, this.e1.tex); gl.uniform1i(u.uBloom2, 2);
@@ -291,14 +314,15 @@ void main() {
         gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h);
         gl.uniform1f(u.uThr, p.thr);
       });
-      this.blur(this.q1, this.q2, 1.1);
-      this.blur(this.q1, this.q2, 2.2);
+      this.blur(this.q1, this.q2, 1.15);
+      this.blur(this.q1, this.q2, 2.3);
       this.pass(copy, this.e1, (u) => {
         this.bind(0, this.q1.tex); gl.uniform1i(u.uTex, 0);
         gl.uniform2f(u.uTexel, 1 / this.q1.w, 1 / this.q1.h);
       });
-      this.blur(this.e1, this.e2, 1.8);
-      this.blur(this.e1, this.e2, 3.4);
+      // 電影變形鏡頭橫向泛光（Tetris Effect 招牌橫向光帶感）
+      this.blur(this.e1, this.e2, 2.6, 1.5);
+      this.blur(this.e1, this.e2, 5.2, 2.5);
 
       const waves = p.waves || [];
       const ac = p.accent || [0.48, 0.65, 1.0];
@@ -312,6 +336,8 @@ void main() {
         gl.uniform1f(u.uFlash, p.flash || 0);
         gl.uniform1f(u.uGrain, p.grain || 0);
         gl.uniform1f(u.uZone, p.zone || 0);
+        gl.uniform1f(u.uFever, p.fever || 0);
+        gl.uniform1f(u.uBeat, p.beat || 0);
         gl.uniform3f(u.uAccent, ac[0], ac[1], ac[2]);
         gl.uniform1f(u.uTime, (performance.now() / 1000) % 100);
         gl.uniform2f(u.uAspect, this.w / this.h, 1);
