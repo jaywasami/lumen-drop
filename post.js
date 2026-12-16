@@ -1,7 +1,7 @@
 'use strict';
 /*
- * 狗狗哇沙米光律方塊 — WebGL 後製
- * 把 2D 畫面當成貼圖：泛光（bloom，兩層模糊）、衝擊波扭曲、色差、暗角
+ * 狗狗哇沙米光律方塊 — 重製版 WebGL 後製管線
+ * 軟膝光暈擷取（雙層寬幅模糊）、電影感高光壓縮、衝擊波扭曲、動態色差、Zone 冰藍時停氛圍與微顆粒暗角
  */
 (function (root) {
   const VERT = `
@@ -9,6 +9,7 @@ attribute vec2 aPos;
 varying vec2 vUv;
 void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
+  // 軟膝亮部擷取：保留鮮明色彩並避免生硬截斷
   const BRIGHT = `
 precision mediump float;
 varying vec2 vUv;
@@ -22,7 +23,10 @@ void main() {
          + texture2D(uTex, vUv + uTexel * vec2( 1.0,  1.0)).rgb;
   c *= 0.25;
   float l = max(c.r, max(c.g, c.b));
-  gl_FragColor = vec4(c * smoothstep(uThr, uThr + 0.3, l), 1.0);
+  float knee = 0.35;
+  float soft = clamp((l - uThr + knee) / (2.0 * knee), 0.0, 1.0);
+  float w = max(smoothstep(uThr, uThr + 0.36, l), soft * soft * 0.45);
+  gl_FragColor = vec4(c * w, 1.0);
 }`;
 
   const BLUR = `
@@ -61,43 +65,65 @@ uniform float uAberr;
 uniform float uVig;
 uniform float uFlash;
 uniform float uGrain;
+uniform float uZone;
+uniform vec3 uAccent;
 uniform float uTime;
 uniform vec2 uAspect;
 uniform vec4 uW0;
 uniform vec4 uW1;
 uniform vec4 uW2;
+
 vec2 wave(vec2 uv, vec4 w) {
   if (w.w <= 0.0) return vec2(0.0);
   vec2 d = (uv - w.xy) * uAspect;
   float dist = length(d);
   float diff = dist - w.z;
-  float width = 0.09;
+  float width = 0.095;
   if (abs(diff) > width) return vec2(0.0);
   float x = diff / width;
   float k = (1.0 - x * x);
-  return (d / max(dist, 0.0001)) / uAspect * sin(x * 3.14159) * k * w.w * 0.02;
+  return (d / max(dist, 0.0001)) / uAspect * sin(x * 3.14159) * k * w.w * 0.021;
 }
+
+// 柔和電影高光肩部：防止強烈泛光把色彩洗成死白
+vec3 softHighlight(vec3 c) {
+  return c / (1.0 + max(c - 0.85, 0.0) * 0.42);
+}
+
 void main() {
   vec2 off = wave(vUv, uW0) + wave(vUv, uW1) + wave(vUv, uW2);
   vec2 uv = vUv - off;
-  float ab = (uAberr + length(off) * 40.0) * 0.006;
+  float ab = (uAberr + length(off) * 42.0 + uZone * 0.12) * 0.006;
   vec2 dc = uv - 0.5;
   vec3 col;
   col.r = texture2D(uScene, uv + dc * ab).r;
   col.g = texture2D(uScene, uv).g;
   col.b = texture2D(uScene, uv - dc * ab).b;
-  vec3 bloom = texture2D(uBloom1, uv).rgb * 0.7 + texture2D(uBloom2, uv).rgb * 0.6;
+
+  vec3 bloom = texture2D(uBloom1, uv).rgb * 0.68 + texture2D(uBloom2, uv).rgb * 0.72;
   col += bloom * uBloom;
-  col += vec3(length(off) * 18.0) * 0.18;
-  float v = smoothstep(1.05, 0.35, length((vUv - 0.5) * vec2(1.1, 0.95)));
+  col += vec3(length(off) * 18.0) * 0.2;
+
+  // Zone 冰藍凝時色調
+  if (uZone > 0.005) {
+    float luma = dot(col, vec3(0.299, 0.587, 0.114));
+    vec3 cool = mix(vec3(luma), col, 0.65) * vec3(0.88, 0.96, 1.12);
+    col = mix(col, cool, uZone * 0.55);
+  }
+
+  col = softHighlight(col);
+
+  // 柔和暗角（邊緣微帶主題色深邃感）
+  float v = smoothstep(1.08, 0.34, length((vUv - 0.5) * vec2(1.08, 0.94)));
   col *= mix(1.0, v, uVig);
+  col += uAccent * (1.0 - v) * 0.025 * uBloom;
+
   col = mix(col, vec3(1.0), uFlash);
   float n = fract(sin(dot(gl_FragCoord.xy + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
   col += (n - 0.5) * uGrain;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-  // 省電版合成：只輸出光暈（與閃光），以 CSS screen 混色疊在原本的 2D 畫布上
   const LIGHT_COMP = `
 precision mediump float;
 varying vec2 vUv;
@@ -106,14 +132,17 @@ uniform sampler2D uBloom2;
 uniform float uBloom;
 uniform float uFlash;
 void main() {
-  vec3 b = texture2D(uBloom1, vUv).rgb * 0.75 + texture2D(uBloom2, vUv).rgb * 0.7;
+  vec3 b = texture2D(uBloom1, vUv).rgb * 0.72 + texture2D(uBloom2, vUv).rgb * 0.74;
   vec3 col = mix(b * uBloom, vec3(1.0), uFlash);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
   class Post {
     constructor(canvas) {
-      const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' });
+      const gl = canvas.getContext('webgl', {
+        alpha: false, antialias: false, depth: false, stencil: false,
+        premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance',
+      });
       if (!gl) throw new Error('no webgl');
       this.gl = gl;
       this.canvas = canvas;
@@ -126,7 +155,7 @@ void main() {
         bright: this.program(BRIGHT, ['uTex', 'uTexel', 'uThr']),
         blur: this.program(BLUR, ['uTex', 'uDir']),
         copy: this.program(COPY, ['uTex', 'uTexel']),
-        comp: this.program(COMPOSITE, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uAberr', 'uVig', 'uFlash', 'uGrain', 'uTime', 'uAspect', 'uW0', 'uW1', 'uW2']),
+        comp: this.program(COMPOSITE, ['uScene', 'uBloom1', 'uBloom2', 'uBloom', 'uAberr', 'uVig', 'uFlash', 'uGrain', 'uZone', 'uAccent', 'uTime', 'uAspect', 'uW0', 'uW1', 'uW2']),
         light: this.program(LIGHT_COMP, ['uBloom1', 'uBloom2', 'uBloom', 'uFlash']),
       };
       this.lightMode = false;
@@ -212,7 +241,6 @@ void main() {
 
     setLight(on) { if (this.lightMode !== !!on) { this.lightMode = !!on; this.w = 0; this.h = 0; } }
 
-    // 省電版：把畫面先縮成 1/4 再上傳，只在小圖上算光暈，輸出也只有 1/4 大小（CSS 放大）
     renderLight(srcCanvas, p) {
       const gl = this.gl;
       const sw = Math.max(1, Math.round(srcCanvas.width / 4)), sh = Math.max(1, Math.round(srcCanvas.height / 4));
@@ -233,12 +261,12 @@ void main() {
         gl.uniform2f(u.uTexel, 0.5 / sw, 0.5 / sh);
         gl.uniform1f(u.uThr, p.thr);
       });
-      this.blur(this.q1, this.q2, 1.5);
+      this.blur(this.q1, this.q2, 1.6);
       this.pass(this.progs.copy, this.e1, (u) => {
         this.bind(0, this.q1.tex); gl.uniform1i(u.uTex, 0);
         gl.uniform2f(u.uTexel, 1 / this.q1.w, 1 / this.q1.h);
       });
-      this.blur(this.e1, this.e2, 2.5);
+      this.blur(this.e1, this.e2, 2.8);
       this.pass(this.progs.light, null, (u) => {
         this.bind(1, this.q1.tex); gl.uniform1i(u.uBloom1, 1);
         this.bind(2, this.e1.tex); gl.uniform1i(u.uBloom2, 2);
@@ -248,7 +276,6 @@ void main() {
       return true;
     }
 
-    // p: { bloom, thr, aberr, vig, flash, waves: [{x, y, r, s}] }（x、y 為 0~1，y 由上往下）
     render(srcCanvas, p) {
       if (this.lost) return false;
       if (this.lightMode) return this.renderLight(srcCanvas, p);
@@ -264,16 +291,17 @@ void main() {
         gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h);
         gl.uniform1f(u.uThr, p.thr);
       });
-      this.blur(this.q1, this.q2, 1);
-      this.blur(this.q1, this.q2, 2);
+      this.blur(this.q1, this.q2, 1.1);
+      this.blur(this.q1, this.q2, 2.2);
       this.pass(copy, this.e1, (u) => {
         this.bind(0, this.q1.tex); gl.uniform1i(u.uTex, 0);
         gl.uniform2f(u.uTexel, 1 / this.q1.w, 1 / this.q1.h);
       });
-      this.blur(this.e1, this.e2, 1.5);
-      this.blur(this.e1, this.e2, 3);
+      this.blur(this.e1, this.e2, 1.8);
+      this.blur(this.e1, this.e2, 3.4);
 
       const waves = p.waves || [];
+      const ac = p.accent || [0.48, 0.65, 1.0];
       this.pass(comp, null, (u) => {
         this.bind(0, this.src); gl.uniform1i(u.uScene, 0);
         this.bind(1, this.q1.tex); gl.uniform1i(u.uBloom1, 1);
@@ -283,6 +311,8 @@ void main() {
         gl.uniform1f(u.uVig, p.vig || 0);
         gl.uniform1f(u.uFlash, p.flash || 0);
         gl.uniform1f(u.uGrain, p.grain || 0);
+        gl.uniform1f(u.uZone, p.zone || 0);
+        gl.uniform3f(u.uAccent, ac[0], ac[1], ac[2]);
         gl.uniform1f(u.uTime, (performance.now() / 1000) % 100);
         gl.uniform2f(u.uAspect, this.w / this.h, 1);
         ['uW0', 'uW1', 'uW2'].forEach((n, i) => {

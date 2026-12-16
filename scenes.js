@@ -25,6 +25,8 @@
   function glow(g, x, y, r, color, alpha) {
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, `rgba(${color},${alpha})`);
+    gr.addColorStop(0.35, `rgba(${color},${alpha * 0.45})`);
+    gr.addColorStop(0.7, `rgba(${color},${alpha * 0.12})`);
     gr.addColorStop(1, `rgba(${color},0)`);
     g.fillStyle = gr;
     g.fillRect(x - r, y - r, r * 2, r * 2);
@@ -34,7 +36,7 @@
   function softDot(color) {
     const S = layer(32, 32);
     const gr = S.g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, `rgba(${color},0.9)`); gr.addColorStop(0.5, `rgba(${color},0.3)`); gr.addColorStop(1, `rgba(${color},0)`);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, `rgba(${color},0.92)`); gr.addColorStop(0.5, `rgba(${color},0.32)`); gr.addColorStop(1, `rgba(${color},0)`);
     S.g.fillStyle = gr; S.g.fillRect(0, 0, 32, 32);
     return S;
   }
@@ -66,13 +68,14 @@
     return S;
   }
 
-  // 鏡頭失焦光斑：中心柔、邊緣一圈略亮
+  // 鏡頭失焦光斑：柔順散景光環
   function bokehSprite(color) {
     const S = layer(64, 64);
     const gr = S.g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, `rgba(${color},0.55)`);
-    gr.addColorStop(0.7, `rgba(${color},0.45)`);
-    gr.addColorStop(0.86, `rgba(${color},0.7)`);
+    gr.addColorStop(0, `rgba(${color},0.48)`);
+    gr.addColorStop(0.65, `rgba(${color},0.36)`);
+    gr.addColorStop(0.84, `rgba(${color},0.68)`);
+    gr.addColorStop(0.94, `rgba(${color},0.22)`);
     gr.addColorStop(1, `rgba(${color},0)`);
     S.g.fillStyle = gr;
     S.g.fillRect(0, 0, 64, 64);
@@ -4311,11 +4314,191 @@
     }
   }
 
+  // =========================================================
+  // 統一光影與電影氛圍增強層（保留各場景原始工藝，統一景深、體積光束、柔焦光塵與節拍呼吸）
+  // =========================================================
+  function enhanceScene(Base, cfg) {
+    return class EnhancedScene {
+      constructor(low) {
+        this.inner = new Base(low);
+        this.low = !!low;
+        this.w = 0; this.h = 0;
+        this.atmoPulse = 0;
+        this.atmoStage = 1;
+        this.motes = [];
+        this.ripples = [];
+        this.moteSprites = null;
+        if (typeof this.inner.drawFront === 'function') {
+          this.drawFront = (g, t) => this.inner.drawFront(g, t);
+        }
+      }
+      get bloomScale() {
+        return this.inner.bloomScale != null ? this.inner.bloomScale : 1;
+      }
+      setIntensity(v) {
+        this.atmoStage = v || 0;
+        if (this.inner.setIntensity) this.inner.setIntensity(v);
+      }
+      resize(w, h) {
+        this.w = w; this.h = h;
+        this.inner.resize(w, h);
+        const sc = Math.min(w, h) / 412;
+        this.sc = sc;
+        if (!this.moteSprites && cfg.moteCol) {
+          this.moteSprites = [softDot(cfg.moteCol), bokehSprite(cfg.moteCol2 || cfg.moteCol)];
+        }
+        const n = Math.max(4, Math.round((cfg.motes || 14) * (this.low ? 0.45 : 1)));
+        this.motes = [];
+        for (let i = 0; i < n; i++) {
+          const depth = rand(0.35, 1.15);
+          this.motes.push({
+            x: rand(0, w), y: rand(0, h),
+            r: rand(cfg.moteMin || 5, cfg.moteMax || 18) * sc * depth,
+            vx: (cfg.vx || 0) * depth + rand(-8, 8) * sc,
+            vy: (cfg.vy != null ? cfg.vy : -10) * depth + rand(-5, 5) * sc,
+            ph: rand(0, TAU), sp: rand(0.7, 2.1),
+            k: i % 3 === 0 ? 1 : 0,
+            a: rand(0.22, 0.72) * (cfg.moteAlpha || 0.45),
+          });
+        }
+      }
+      update(dt) {
+        this.inner.update(dt);
+        const s = dt / 1000;
+        this.atmoPulse *= Math.pow(0.08, s);
+        const speedMul = 1 + this.atmoPulse * 1.4 + this.atmoStage * 0.08;
+        for (const m of this.motes) {
+          m.ph += s * m.sp;
+          m.x += (m.vx + Math.sin(m.ph) * 7 * this.sc) * s * speedMul;
+          m.y += m.vy * s * speedMul;
+          if (m.y < -40) { m.y = this.h + 30; m.x = rand(0, this.w); }
+          else if (m.y > this.h + 40) { m.y = -30; m.x = rand(0, this.w); }
+          if (m.x < -40) m.x = this.w + 30;
+          else if (m.x > this.w + 40) m.x = -30;
+        }
+        for (let i = this.ripples.length - 1; i >= 0; i--) {
+          this.ripples[i].t += s;
+          if (this.ripples[i].t >= this.ripples[i].life) this.ripples.splice(i, 1);
+        }
+      }
+      draw(g, t, beat, B) {
+        this.inner.draw(g, t, beat, B);
+        const w = this.w, h = this.h, ts = t / 1000;
+        if (!w || !h) return;
+        const b = beat || 0;
+        const pulse = this.atmoPulse;
+        const isLight = !!cfg.light;
+
+        // 1. 柔和體積光束（隨時間緩慢擺動，隨節拍微亮）
+        if (cfg.rays && !this.low) {
+          g.save();
+          g.globalCompositeOperation = isLight ? 'screen' : 'lighter';
+          const rc = cfg.rayCol || cfg.moteCol || '255,235,200';
+          const rayA = (cfg.rayAlpha || 0.07) * (1 + b * 0.35 + pulse * 0.45);
+          const ox = w * (cfg.rayX != null ? cfg.rayX : 0.5);
+          const oy = h * (cfg.rayY != null ? cfg.rayY : -0.15);
+          const len = Math.hypot(w, h) * 1.25;
+          for (let i = 0; i < cfg.rays; i++) {
+            const u = cfg.rays === 1 ? 0 : (i / (cfg.rays - 1) - 0.5);
+            const ang = (cfg.rayAng != null ? cfg.rayAng : Math.PI / 2) + u * (cfg.raySpread || 0.85) + Math.sin(ts * 0.25 + i * 1.7) * 0.05;
+            const halfW = (0.045 + 0.025 * Math.sin(ts * 0.4 + i)) * Math.min(w, h);
+            const x1 = ox + Math.cos(ang) * len, y1 = oy + Math.sin(ang) * len;
+            const nx = -Math.sin(ang) * halfW, ny = Math.cos(ang) * halfW;
+            const gr = g.createLinearGradient(ox, oy, x1, y1);
+            gr.addColorStop(0, `rgba(${rc},${rayA * 1.15})`);
+            gr.addColorStop(0.55, `rgba(${rc},${rayA * 0.45})`);
+            gr.addColorStop(1, `rgba(${rc},0)`);
+            g.fillStyle = gr;
+            g.beginPath();
+            g.moveTo(ox - nx * 0.18, oy - ny * 0.18);
+            g.lineTo(ox + nx * 0.18, oy + ny * 0.18);
+            g.lineTo(x1 + nx * 2.6, y1 + ny * 2.6);
+            g.lineTo(x1 - nx * 2.6, y1 - ny * 2.6);
+            g.closePath();
+            g.fill();
+          }
+          g.restore();
+        }
+
+        // 2. 景深漂浮柔光塵 / 散景光點（與節拍和聲呼應）
+        if (this.moteSprites && this.motes.length) {
+          g.save();
+          g.globalCompositeOperation = isLight ? 'screen' : 'lighter';
+          for (const m of this.motes) {
+            const tw = 0.55 + 0.45 * Math.sin(m.ph);
+            const alpha = Math.min(0.85, m.a * tw * (1 + b * 0.45 + pulse * 0.55));
+            if (alpha < 0.015) continue;
+            const sz = m.r * (0.9 + b * 0.18 + pulse * 0.15);
+            g.globalAlpha = alpha;
+            g.drawImage(this.moteSprites[m.k].cv, m.x - sz, m.y - sz, sz * 2, sz * 2);
+          }
+          g.restore();
+        }
+
+        // 3. 消行觸發的環境光波紋（與場景色調一致）
+        if (this.ripples.length) {
+          g.save();
+          g.globalCompositeOperation = isLight ? 'screen' : 'lighter';
+          const rc = cfg.moteCol || '220,235,255';
+          for (const rp of this.ripples) {
+            const k = rp.t / rp.life;
+            const r = (0.08 + k * 0.65) * Math.hypot(w, h);
+            const a = (1 - k) * (1 - k) * (isLight ? 0.14 : 0.24) * rp.s;
+            g.strokeStyle = `rgba(${rc},${a})`;
+            g.lineWidth = (1 - k) * 6 * this.sc + 1;
+            g.beginPath(); g.arc(rp.x, rp.y, r, 0, TAU); g.stroke();
+          }
+          g.restore();
+        }
+
+        // 4. 電影景深氛圍層（柔化上下邊緣，集中視線與統一色階）
+        if (cfg.hazeTop || cfg.hazeBot) {
+          const gr = g.createLinearGradient(0, 0, 0, h);
+          gr.addColorStop(0, cfg.hazeTop || 'rgba(0,0,0,0)');
+          gr.addColorStop(0.28, 'rgba(0,0,0,0)');
+          gr.addColorStop(0.76, 'rgba(0,0,0,0)');
+          gr.addColorStop(1, cfg.hazeBot || 'rgba(0,0,0,0)');
+          g.fillStyle = gr;
+          g.fillRect(0, 0, w, h);
+        }
+      }
+      burst(d, B) {
+        if (this.inner.burst) this.inner.burst(d, B);
+        const n = (d && d.lines) || 1;
+        this.atmoPulse = Math.min(1.4, this.atmoPulse + 0.25 * n + (n >= 4 ? 0.5 : 0));
+        if (B && !this.low) {
+          this.ripples.push({ x: B.cx, y: B.cy, t: 0, life: n >= 4 ? 1.3 : 0.85, s: Math.min(1.4, 0.55 + n * 0.2) });
+          if (this.ripples.length > 4) this.ripples.shift();
+        }
+      }
+    };
+  }
+
   root.LumenScenes = {
-    星空: Starfield, 深海: DeepSea, 竹林: Bamboo, 極光: Aurora, 水墨: InkWash, 螢火森林: Firefly, 霓虹都市: NeonCity,
-    敦煌: Dunhuang, 櫻花: Sakura, 冰晶洞窟: IceCave, 燈節: Lantern, 雨夜: RainyCity, 熔岩: Lava, 夕陽雲海: Sunset,
-    長城: GreatWall, 荷塘月色: LotusPond, 仙山: FairyPeaks,
-    土星環: Saturn, 楓紅: Maple, 海上風暴: Storm, 飛龍: Dragon,
-    景福宮: Gyeongbokgung, 韓屋月夜: HanokMoon, 首爾夜光: SeoulNight, 主場應援: Stadium,
+    星空: enhanceScene(Starfield, { rays: 4, rayCol: '140,175,255', rayAlpha: 0.055, rayX: 0.5, rayY: -0.2, moteCol: '170,210,255', moteCol2: '215,170,255', motes: 18, vy: -8, moteAlpha: 0.42, hazeBot: 'rgba(6,4,20,0.34)' }),
+    深海: enhanceScene(DeepSea, { rays: 5, rayCol: '110,235,255', rayAlpha: 0.08, rayX: 0.55, rayY: -0.1, raySpread: 0.7, moteCol: '110,245,255', moteCol2: '180,255,240', motes: 20, vy: -16, moteAlpha: 0.48, hazeBot: 'rgba(2,10,24,0.35)' }),
+    竹林: enhanceScene(Bamboo, { light: true, rays: 4, rayCol: '245,255,210', rayAlpha: 0.14, rayX: 0.75, rayY: -0.1, rayAng: Math.PI * 0.62, moteCol: '235,255,200', motes: 14, vx: 8, vy: -6, moteAlpha: 0.36 }),
+    極光: enhanceScene(Aurora, { rays: 3, rayCol: '110,255,190', rayAlpha: 0.06, rayX: 0.45, rayY: -0.15, moteCol: '130,255,200', moteCol2: '150,210,255', motes: 18, vy: -9, moteAlpha: 0.44, hazeBot: 'rgba(3,10,18,0.32)' }),
+    水墨: enhanceScene(InkWash, { light: true, rays: 2, rayCol: '255,244,225', rayAlpha: 0.08, rayX: 0.76, rayY: 0.12, moteCol: '255,248,236', motes: 8, vx: 6, vy: -4, moteAlpha: 0.2 }),
+    螢火森林: enhanceScene(Firefly, { rays: 4, rayCol: '190,255,140', rayAlpha: 0.065, rayX: 0.5, rayY: -0.1, moteCol: '210,255,130', moteCol2: '140,255,180', motes: 22, vy: -12, moteAlpha: 0.52, hazeBot: 'rgba(4,12,8,0.34)' }),
+    霓虹都市: enhanceScene(NeonCity, { rays: 4, rayCol: '255,100,220', rayAlpha: 0.065, rayX: 0.5, rayY: 0.52, rayAng: -Math.PI / 2, raySpread: 1.5, moteCol: '255,110,235', moteCol2: '90,230,255', motes: 20, vy: -18, moteAlpha: 0.48, hazeTop: 'rgba(6,1,22,0.32)' }),
+    敦煌: enhanceScene(Dunhuang, { rays: 4, rayCol: '255,205,120', rayAlpha: 0.085, rayX: 0.65, rayY: -0.1, rayAng: Math.PI * 0.58, moteCol: '255,215,130', moteCol2: '255,165,95', motes: 20, vx: 12, vy: -7, moteAlpha: 0.48, hazeBot: 'rgba(24,10,4,0.28)' }),
+    櫻花: enhanceScene(Sakura, { rays: 3, rayCol: '255,200,230', rayAlpha: 0.075, rayX: 0.7, rayY: -0.1, rayAng: Math.PI * 0.6, moteCol: '255,195,228', moteCol2: '255,235,245', motes: 18, vx: 14, vy: 12, moteAlpha: 0.42 }),
+    冰晶洞窟: enhanceScene(IceCave, { rays: 5, rayCol: '160,235,255', rayAlpha: 0.08, rayX: 0.5, rayY: -0.15, moteCol: '180,240,255', moteCol2: '220,248,255', motes: 22, vy: 8, moteAlpha: 0.5, hazeBot: 'rgba(4,12,26,0.3)' }),
+    燈節: enhanceScene(Lantern, { rays: 3, rayCol: '255,180,85', rayAlpha: 0.065, rayX: 0.5, rayY: 0.9, rayAng: -Math.PI / 2, moteCol: '255,195,90', moteCol2: '255,130,70', motes: 22, vy: -20, moteAlpha: 0.52, hazeTop: 'rgba(10,4,16,0.28)' }),
+    雨夜: enhanceScene(RainyCity, { rays: 3, rayCol: '120,190,255', rayAlpha: 0.055, rayX: 0.35, rayY: -0.1, moteCol: '130,195,255', moteCol2: '255,130,210', motes: 16, vx: -6, vy: 16, moteAlpha: 0.4, hazeBot: 'rgba(4,8,20,0.34)' }),
+    熔岩: enhanceScene(Lava, { rays: 3, rayCol: '255,115,45', rayAlpha: 0.075, rayX: 0.5, rayY: 1.05, rayAng: -Math.PI / 2, moteCol: '255,140,60', moteCol2: '255,210,95', motes: 24, vy: -28, moteAlpha: 0.56, hazeTop: 'rgba(16,4,2,0.34)' }),
+    夕陽雲海: enhanceScene(Sunset, { rays: 5, rayCol: '255,200,130', rayAlpha: 0.09, rayX: 0.5, rayY: 0.42, raySpread: 1.6, moteCol: '255,215,150', moteCol2: '255,160,130', motes: 18, vx: 10, vy: -6, moteAlpha: 0.44 }),
+    長城: enhanceScene(GreatWall, { rays: 4, rayCol: '255,205,140', rayAlpha: 0.08, rayX: 0.72, rayY: 0.15, rayAng: Math.PI * 0.65, moteCol: '255,210,145', moteCol2: '255,180,110', motes: 16, vx: 10, vy: -8, moteAlpha: 0.42 }),
+    荷塘月色: enhanceScene(LotusPond, { rays: 3, rayCol: '210,230,255', rayAlpha: 0.065, rayX: 0.68, rayY: 0.05, rayAng: Math.PI * 0.58, moteCol: '255,195,225', moteCol2: '190,230,255', motes: 18, vy: -9, moteAlpha: 0.45, hazeBot: 'rgba(4,10,18,0.28)' }),
+    仙山: enhanceScene(FairyPeaks, { light: true, rays: 4, rayCol: '220,255,245', rayAlpha: 0.12, rayX: 0.55, rayY: -0.1, moteCol: '210,250,240', motes: 14, vx: 7, vy: -6, moteAlpha: 0.32 }),
+    土星環: enhanceScene(Saturn, { rays: 3, rayCol: '255,215,165', rayAlpha: 0.055, rayX: 0.25, rayY: 0.1, rayAng: Math.PI * 0.35, moteCol: '255,220,165', moteCol2: '185,205,255', motes: 18, vx: 12, vy: -4, moteAlpha: 0.44, hazeBot: 'rgba(6,4,14,0.32)' }),
+    楓紅: enhanceScene(Maple, { light: true, rays: 4, rayCol: '255,210,150', rayAlpha: 0.12, rayX: 0.75, rayY: -0.05, rayAng: Math.PI * 0.64, moteCol: '255,180,105', motes: 14, vx: 10, vy: 8, moteAlpha: 0.34 }),
+    海上風暴: enhanceScene(Storm, { rays: 3, rayCol: '165,205,255', rayAlpha: 0.06, rayX: 0.5, rayY: -0.15, moteCol: '180,220,255', motes: 18, vx: -22, vy: 18, moteAlpha: 0.38, hazeBot: 'rgba(3,8,18,0.34)' }),
+    飛龍: enhanceScene(Dragon, { rays: 4, rayCol: '255,205,95', rayAlpha: 0.08, rayX: 0.5, rayY: 0.15, raySpread: 1.2, moteCol: '255,210,100', moteCol2: '255,120,70', motes: 22, vy: -22, moteAlpha: 0.52, hazeBot: 'rgba(14,4,4,0.28)' }),
+    景福宮: enhanceScene(Gyeongbokgung, { rays: 3, rayCol: '175,235,220', rayAlpha: 0.065, rayX: 0.65, rayY: -0.1, moteCol: '180,240,220', moteCol2: '255,215,150', motes: 18, vy: -10, moteAlpha: 0.44 }),
+    韓屋月夜: enhanceScene(HanokMoon, { rays: 3, rayCol: '255,225,165', rayAlpha: 0.07, rayX: 0.7, rayY: 0.08, rayAng: Math.PI * 0.62, moteCol: '255,215,130', moteCol2: '255,235,185', motes: 18, vx: 8, vy: 10, moteAlpha: 0.45 }),
+    首爾夜光: enhanceScene(SeoulNight, { rays: 4, rayCol: '255,120,215', rayAlpha: 0.065, rayX: 0.5, rayY: 0.35, raySpread: 1.4, moteCol: '255,130,220', moteCol2: '120,220,255', motes: 20, vy: -14, moteAlpha: 0.48, hazeTop: 'rgba(6,4,22,0.28)' }),
+    主場應援: enhanceScene(Stadium, { rays: 2, rayCol: '255,235,205', rayAlpha: 0.045, rayX: 0.5, rayY: -0.15, moteCol: '255,175,165', moteCol2: '255,245,220', motes: 12, vy: -14, moteAlpha: 0.3 }),
   };
 })(typeof self !== 'undefined' ? self : this);

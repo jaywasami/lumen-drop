@@ -8,7 +8,7 @@
   const { W, H, HIDDEN, VIS, SHAPES } = E;
 
   // 版本號：日期 + 當天第幾版（每次發佈更新）
-  const VERSION = '2026.11.12-4';
+  const VERSION = '2026.12.16-remaster';
 
   // ================= 設定 =================
   const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
@@ -185,10 +185,18 @@
     scene = null; prevScene = null;
     setTheme(themeIdx, true);
   }
+  let accentCssLast = 0;
   function updateTheme(dt) {
-    const k = Math.min(1, dt / 1000 * 1.6);
+    const k = Math.min(1, dt / 1000 * 1.8);
     const tgt = THEMES[themeIdx].accent;
     for (let i = 0; i < 3; i++) accent[i] += (tgt[i] - accent[i]) * k;
+    const now = performance.now();
+    if (now - accentCssLast > 120) {
+      accentCssLast = now;
+      const r = accent[0] | 0, g = accent[1] | 0, b = accent[2] | 0;
+      document.documentElement.style.setProperty('--accent', `rgb(${r},${g},${b})`);
+      document.documentElement.style.setProperty('--accent-rgb', `${r},${g},${b}`);
+    }
     if (sceneFade < 1) {
       sceneFade = Math.min(1, sceneFade + dt / sceneFadeMs);
       if (sceneFade >= 1) prevScene = null;
@@ -196,8 +204,8 @@
   }
   const rgb = (a, al) => (al == null ? `rgb(${a[0] | 0},${a[1] | 0},${a[2] | 0})` : `rgba(${a[0] | 0},${a[1] | 0},${a[2] | 0},${al})`);
 
-  // ================= 方塊精靈（依主題換材質） =================
-  const COLORS = { I: '#3de9ff', O: '#ffe14d', T: '#c070ff', S: '#5dff8a', Z: '#ff5d6c', J: '#5d8bff', L: '#ffa94d', G: '#7c8494', W: '#e6eeff' };
+  // ================= 方塊精靈（重製 7 種材質＋垃圾塊/Zone 塊） =================
+  const COLORS = { I: '#38e8ff', O: '#ffdf4d', T: '#c673ff', S: '#52ff92', Z: '#ff586e', J: '#5b8cff', L: '#ffa447', G: '#687387', W: '#eaf2ff' };
   const ID_TYPE = ['', 'I', 'O', 'T', 'S', 'Z', 'J', 'L', 'G', 'W']; // 8 = 對戰垃圾行、9 = Zone 累積行
   let sprites = {};
   let spriteKey = '';
@@ -210,85 +218,184 @@
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
   function makeSprite(type, c, dpr, style) {
-    const pad = Math.ceil(c * 0.45);
+    const pad = Math.ceil(c * 0.48);
     const size = c + pad * 2;
     const cv = document.createElement('canvas');
     cv.width = cv.height = Math.ceil(size * dpr);
     const g = cv.getContext('2d');
     g.scale(dpr, dpr);
     const col = hex(COLORS[type]);
-    const inset = Math.max(1, c * 0.045);
+    const inset = Math.max(1, c * 0.042);
     const x = pad + inset, y = pad + inset, s = c - inset * 2;
     const rad = c * 0.2;
-    if (style === 'neon') {
-      g.shadowColor = rgb(col); g.shadowBlur = c * 0.6;
-      g.fillStyle = rgb(mix(col, [5, 0, 20], 0.78));
-      rr(g, x, y, s, s, rad); g.fill();
-      g.strokeStyle = rgb(mix(col, [255, 255, 255], 0.25)); g.lineWidth = Math.max(1.5, c * 0.09);
-      rr(g, x + 1, y + 1, s - 2, s - 2, rad); g.stroke();
-      g.shadowBlur = c * 0.3;
-      g.fillStyle = rgb(col, 0.85);
-      rr(g, pad + c * 0.36, pad + c * 0.36, c * 0.28, c * 0.28, c * 0.06); g.fill();
-    } else if (style === 'glass') {
-      g.shadowColor = rgb(col, 0.9); g.shadowBlur = c * 0.4;
-      g.fillStyle = rgb(col, 0.42);
-      rr(g, x, y, s, s, rad); g.fill();
+
+    // 特殊方塊：垃圾行（黑曜金屬）與 Zone 累積行（珍珠星光）
+    if (type === 'G') {
+      g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = c * 0.25;
+      const gr = g.createLinearGradient(x, y, x + s, y + s);
+      gr.addColorStop(0, '#5a6477'); gr.addColorStop(0.5, '#3d4555'); gr.addColorStop(1, '#222834');
+      g.fillStyle = gr; rr(g, x, y, s, s, c * 0.14); g.fill();
       g.shadowBlur = 0;
-      const gr = g.createLinearGradient(x, y, x, y + s);
-      gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, rgb(col, 0.25));
+      g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = Math.max(1, c * 0.05);
+      rr(g, x + 0.5, y + 0.5, s - 1, s - 1, c * 0.14); g.stroke();
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      rr(g, x + s * 0.22, y + s * 0.22, s * 0.56, s * 0.56, c * 0.08); g.fill();
+      return { cv, pad, c, size };
+    }
+    if (type === 'W') {
+      g.shadowColor = 'rgba(180,225,255,0.95)'; g.shadowBlur = c * 0.55;
+      const gr = g.createLinearGradient(x, y, x + s, y + s);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#d8ebff'); gr.addColorStop(1, '#9cc4ff');
       g.fillStyle = gr; rr(g, x, y, s, s, rad); g.fill();
-      g.strokeStyle = rgb(mix(col, [255, 255, 255], 0.5), 0.95); g.lineWidth = Math.max(1, c * 0.06);
-      rr(g, x + 0.5, y + 0.5, s - 1, s - 1, rad); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.7)';
-      g.beginPath(); g.ellipse(x + s * 0.3, y + s * 0.22, s * 0.18, s * 0.08, -0.5, 0, Math.PI * 2); g.fill();
-    } else if (style === 'porcelain') {
-      const pc = mix(col, [245, 240, 228], 0.22);
-      g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = c * 0.2;
-      g.fillStyle = rgb(pc);
-      rr(g, x, y, s, s, c * 0.16); g.fill();
       g.shadowBlur = 0;
-      const gr = g.createRadialGradient(x + s * 0.3, y + s * 0.25, 0, x + s * 0.5, y + s * 0.5, s * 0.8);
-      gr.addColorStop(0, 'rgba(255,255,255,0.7)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.12)'); gr.addColorStop(1, rgb(mix(col, [20, 20, 30], 0.5), 0.35));
-      g.fillStyle = gr; rr(g, x, y, s, s, c * 0.16); g.fill();
-      g.strokeStyle = 'rgba(20,20,30,0.75)'; g.lineWidth = Math.max(1.2, c * 0.06);
-      rr(g, x + 0.5, y + 0.5, s - 1, s - 1, c * 0.16); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.95)'; g.lineWidth = Math.max(1.2, c * 0.07);
+      rr(g, x + 0.5, y + 0.5, s - 1, s - 1, rad); g.stroke();
+      const rg = g.createRadialGradient(x + s * 0.5, y + s * 0.5, 0, x + s * 0.5, y + s * 0.5, s * 0.45);
+      rg.addColorStop(0, 'rgba(255,255,255,0.95)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = rg; rr(g, x, y, s, s, rad); g.fill();
+      return { cv, pad, c, size };
+    }
+
+    if (style === 'neon') {
+      // 霓虹等離子：深邃黑底 + 雙層霓虹導管 + 白熱內芯
+      g.shadowColor = rgb(col); g.shadowBlur = c * 0.65;
+      const bg = g.createRadialGradient(x + s * 0.5, y + s * 0.5, 0, x + s * 0.5, y + s * 0.5, s * 0.72);
+      bg.addColorStop(0, rgb(mix(col, [12, 6, 32], 0.55)));
+      bg.addColorStop(1, rgb(mix(col, [4, 2, 16], 0.86)));
+      g.fillStyle = bg; rr(g, x, y, s, s, rad); g.fill();
+      g.strokeStyle = rgb(col, 0.95); g.lineWidth = Math.max(1.8, c * 0.105);
+      rr(g, x + 1, y + 1, s - 2, s - 2, rad); g.stroke();
+      g.shadowBlur = 0;
+      g.strokeStyle = rgb(mix(col, [255, 255, 255], 0.75), 0.9); g.lineWidth = Math.max(0.8, c * 0.036);
+      rr(g, x + 1, y + 1, s - 2, s - 2, rad); g.stroke();
+      // 內嵌發光稜鏡
+      g.shadowColor = rgb(col); g.shadowBlur = c * 0.28;
+      g.fillStyle = rgb(mix(col, [255, 255, 255], 0.45), 0.9);
+      rr(g, x + s * 0.3, y + s * 0.3, s * 0.4, s * 0.4, c * 0.08); g.fill();
+      g.shadowBlur = 0;
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      rr(g, x + s * 0.39, y + s * 0.39, s * 0.22, s * 0.22, c * 0.04); g.fill();
+    } else if (style === 'glass') {
+      // 折射琉璃：晶瑩漸層 + 斜切折射面 + 焦散底光 + 弧形高光
+      g.shadowColor = rgb(col, 0.88); g.shadowBlur = c * 0.44;
+      const body = g.createLinearGradient(x, y, x + s, y + s);
+      body.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.32), 0.62));
+      body.addColorStop(0.55, rgb(col, 0.44));
+      body.addColorStop(1, rgb(mix(col, [10, 20, 45], 0.35), 0.56));
+      g.fillStyle = body; rr(g, x, y, s, s, rad); g.fill();
+      g.shadowBlur = 0;
+      // 斜面折射帶
+      g.save(); rr(g, x, y, s, s, rad); g.clip();
+      const refr = g.createLinearGradient(x, y, x + s * 0.8, y + s * 0.8);
+      refr.addColorStop(0, 'rgba(255,255,255,0.52)'); refr.addColorStop(0.45, 'rgba(255,255,255,0.06)'); refr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = refr;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y); g.lineTo(x + s * 0.35, y + s); g.lineTo(x, y + s); g.closePath(); g.fill();
+      // 底部焦散光
+      const caust = g.createRadialGradient(x + s * 0.65, y + s * 0.85, 0, x + s * 0.65, y + s * 0.85, s * 0.55);
+      caust.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.7), 0.65)); caust.addColorStop(1, rgb(col, 0));
+      g.fillStyle = caust; g.fillRect(x, y, s, s);
+      g.restore();
+      g.strokeStyle = rgb(mix(col, [255, 255, 255], 0.6), 0.95); g.lineWidth = Math.max(1.1, c * 0.062);
+      rr(g, x + 0.5, y + 0.5, s - 1, s - 1, rad); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.beginPath(); g.ellipse(x + s * 0.32, y + s * 0.22, s * 0.2, s * 0.075, -0.45, 0, Math.PI * 2); g.fill();
+    } else if (style === 'porcelain') {
+      // 釉彩青瓷：溫潤瓷釉 + 細墨勾邊 + 內凹釉面反光
+      const pc = mix(col, [246, 240, 228], 0.18);
+      g.shadowColor = 'rgba(12,14,22,0.42)'; g.shadowBlur = c * 0.22; g.shadowOffsetY = c * 0.05;
+      g.fillStyle = rgb(pc); rr(g, x, y, s, s, c * 0.18); g.fill();
+      g.shadowBlur = 0; g.shadowOffsetY = 0;
+      const glaze = g.createRadialGradient(x + s * 0.3, y + s * 0.24, 0, x + s * 0.52, y + s * 0.52, s * 0.82);
+      glaze.addColorStop(0, 'rgba(255,255,255,0.78)');
+      glaze.addColorStop(0.38, 'rgba(255,255,255,0.16)');
+      glaze.addColorStop(0.75, rgb(mix(col, [25, 28, 38], 0.35), 0.18));
+      glaze.addColorStop(1, rgb(mix(col, [18, 20, 28], 0.65), 0.44));
+      g.fillStyle = glaze; rr(g, x, y, s, s, c * 0.18); g.fill();
+      // 內嵌釉框與光點
+      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = Math.max(0.8, c * 0.04);
+      rr(g, x + s * 0.15, y + s * 0.15, s * 0.7, s * 0.7, c * 0.1); g.stroke();
+      g.strokeStyle = 'rgba(22,22,30,0.78)'; g.lineWidth = Math.max(1.2, c * 0.06);
+      rr(g, x + 0.5, y + 0.5, s - 1, s - 1, c * 0.18); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.88)';
+      g.beginPath(); g.arc(x + s * 0.26, y + s * 0.24, s * 0.08, 0, Math.PI * 2); g.fill();
     } else if (style === 'jade') {
-      const jc = mix(col, [170, 230, 200], 0.18);
-      g.shadowColor = rgb(jc, 0.7); g.shadowBlur = c * 0.35;
+      // 溫潤碧玉：玉石次表面透光 + 絲綢光澤 + 細金點綴
+      const jc = mix(col, [165, 232, 202], 0.16);
+      g.shadowColor = rgb(jc, 0.72); g.shadowBlur = c * 0.38;
       const gr0 = g.createLinearGradient(x, y, x + s, y + s);
-      gr0.addColorStop(0, rgb(mix(jc, [255, 255, 255], 0.45))); gr0.addColorStop(0.5, rgb(jc)); gr0.addColorStop(1, rgb(mix(jc, [10, 40, 30], 0.45)));
+      gr0.addColorStop(0, rgb(mix(jc, [255, 255, 255], 0.5)));
+      gr0.addColorStop(0.45, rgb(jc));
+      gr0.addColorStop(1, rgb(mix(jc, [8, 38, 30], 0.52)));
       g.fillStyle = gr0; rr(g, x, y, s, s, c * 0.24); g.fill();
       g.shadowBlur = 0;
-      g.fillStyle = 'rgba(255,255,255,0.18)';
-      g.beginPath(); g.ellipse(x + s * 0.5, y + s * 0.5, s * 0.32, s * 0.2, -0.6, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = Math.max(1, c * 0.05);
+      const sub = g.createRadialGradient(x + s * 0.55, y + s * 0.58, 0, x + s * 0.55, y + s * 0.58, s * 0.45);
+      sub.addColorStop(0, rgb(mix(jc, [255, 255, 240], 0.72), 0.5)); sub.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = sub; rr(g, x, y, s, s, c * 0.24); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.32)';
+      g.beginPath(); g.ellipse(x + s * 0.34, y + s * 0.28, s * 0.24, s * 0.1, -0.55, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,244,210,0.58)'; g.lineWidth = Math.max(1, c * 0.055);
       rr(g, x + 1, y + 1, s - 2, s - 2, c * 0.22); g.stroke();
     } else if (style === 'soft') {
-      const pc = mix(col, [255, 240, 248], 0.38);
-      g.shadowColor = rgb(pc, 0.8); g.shadowBlur = c * 0.35;
-      g.fillStyle = rgb(pc);
-      rr(g, x, y, s, s, c * 0.3); g.fill();
-      g.shadowBlur = 0;
-      const gr = g.createRadialGradient(x + s * 0.35, y + s * 0.3, 0, x + s * 0.5, y + s * 0.5, s * 0.75);
-      gr.addColorStop(0, 'rgba(255,255,255,0.65)'); gr.addColorStop(1, rgb(mix(col, [120, 40, 90], 0.25), 0.3));
+      // 柔光花瓣：絲滑粉彩 + 珍珠內暈 + 柔和白邊
+      const pc = mix(col, [255, 236, 246], 0.34);
+      g.shadowColor = rgb(pc, 0.82); g.shadowBlur = c * 0.4;
+      const gr = g.createRadialGradient(x + s * 0.32, y + s * 0.26, 0, x + s * 0.5, y + s * 0.5, s * 0.8);
+      gr.addColorStop(0, rgb(mix(pc, [255, 255, 255], 0.65)));
+      gr.addColorStop(0.55, rgb(pc));
+      gr.addColorStop(1, rgb(mix(col, [120, 42, 96], 0.32)));
       g.fillStyle = gr; rr(g, x, y, s, s, c * 0.3); g.fill();
-    } else {
-      g.shadowColor = rgb(col, 0.9); g.shadowBlur = c * 0.5;
-      g.fillStyle = rgb(col);
-      rr(g, x, y, s, s, rad); g.fill();
       g.shadowBlur = 0;
-      const grad = g.createLinearGradient(pad, pad, pad + c, pad + c);
-      grad.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.55)));
-      grad.addColorStop(0.45, rgb(col));
-      grad.addColorStop(1, rgb(mix(col, [0, 0, 30], 0.45)));
-      g.fillStyle = grad;
-      rr(g, x, y, s, s, rad); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = Math.max(1, c * 0.06);
-      g.beginPath(); g.moveTo(pad + c * 0.2, pad + c * 0.12); g.lineTo(pad + c * 0.12, pad + c * 0.12); g.lineTo(pad + c * 0.12, pad + c * 0.8); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,0.65)'; g.lineWidth = Math.max(1, c * 0.055);
+      rr(g, x + 0.8, y + 0.8, s - 1.6, s - 1.6, c * 0.28); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.75)';
+      g.beginPath(); g.ellipse(x + s * 0.32, y + s * 0.25, s * 0.18, s * 0.09, -0.45, 0, Math.PI * 2); g.fill();
+    } else {
+      // 寶石切面（gem）與 鎏金琺瑯（gold）：多面立體切角 + 內光核 + 鏡面高光
+      g.shadowColor = rgb(col, 0.92); g.shadowBlur = c * 0.52;
+      const base = g.createLinearGradient(x, y, x + s, y + s);
+      base.addColorStop(0, rgb(mix(col, [255, 255, 255], 0.45)));
+      base.addColorStop(0.5, rgb(col));
+      base.addColorStop(1, rgb(mix(col, [8, 10, 38], 0.52)));
+      g.fillStyle = base; rr(g, x, y, s, s, rad); g.fill();
+      g.shadowBlur = 0;
+
+      // 四向立體寶石切面
+      const b = s * 0.17;
+      g.save(); rr(g, x, y, s, s, rad); g.clip();
+      // 上亮面
+      g.fillStyle = 'rgba(255,255,255,0.34)';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y); g.lineTo(x + s - b, y + b); g.lineTo(x + b, y + b); g.closePath(); g.fill();
+      // 左次亮面
       g.fillStyle = 'rgba(255,255,255,0.16)';
-      rr(g, pad + c * 0.2, pad + c * 0.2, c * 0.6, c * 0.6, c * 0.12); g.fill();
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + b, y + b); g.lineTo(x + b, y + s - b); g.lineTo(x, y + s); g.closePath(); g.fill();
+      // 下暗面
+      g.fillStyle = 'rgba(0,0,22,0.32)';
+      g.beginPath(); g.moveTo(x, y + s); g.lineTo(x + b, y + s - b); g.lineTo(x + s - b, y + s - b); g.lineTo(x + s, y + s); g.closePath(); g.fill();
+      // 右次暗面
+      g.fillStyle = 'rgba(0,0,22,0.18)';
+      g.beginPath(); g.moveTo(x + s, y); g.lineTo(x + s, y + s); g.lineTo(x + s - b, y + s - b); g.lineTo(x + s - b, y + b); g.closePath(); g.fill();
+      // 中央光核
+      const core = g.createRadialGradient(x + s * 0.44, y + s * 0.42, 0, x + s * 0.5, y + s * 0.5, s * 0.42);
+      core.addColorStop(0, 'rgba(255,255,255,0.42)');
+      core.addColorStop(0.55, rgb(mix(col, [255, 255, 255], 0.2), 0.18));
+      core.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = core; g.fillRect(x + b, y + b, s - b * 2, s - b * 2);
+      g.restore();
+
+      // 內切面亮邊
+      g.strokeStyle = 'rgba(255,255,255,0.32)'; g.lineWidth = Math.max(0.8, c * 0.036);
+      rr(g, x + b, y + b, s - b * 2, s - b * 2, c * 0.08); g.stroke();
+      // 左上鏡面閃點
+      g.fillStyle = 'rgba(255,255,255,0.88)';
+      g.beginPath(); g.arc(x + b * 1.15, y + b * 1.15, Math.max(1.2, c * 0.055), 0, Math.PI * 2); g.fill();
+
       if (style === 'gold') {
-        g.strokeStyle = 'rgba(255,214,120,0.95)'; g.lineWidth = Math.max(1.2, c * 0.075);
+        const gStroke = g.createLinearGradient(x, y, x + s, y + s);
+        gStroke.addColorStop(0, '#fff5cc'); gStroke.addColorStop(0.45, '#f4c762'); gStroke.addColorStop(1, '#b87a1c');
+        g.strokeStyle = gStroke; g.lineWidth = Math.max(1.5, c * 0.085);
+        rr(g, x + 0.6, y + 0.6, s - 1.2, s - 1.2, rad); g.stroke();
+      } else {
+        g.strokeStyle = rgb(mix(col, [255, 255, 255], 0.45), 0.55); g.lineWidth = Math.max(0.9, c * 0.045);
         rr(g, x + 0.5, y + 0.5, s - 1, s - 1, rad); g.stroke();
       }
     }
@@ -543,24 +650,25 @@
   // 每輪完所有場景，下一輪曲速加快
   const musicRate = () => (game ? 1 + 0.05 * Math.min(3, Math.floor((game.level - 1) / THEMES.length)) : 1);
   function onGameEvent(type, d) {
+    const pxPos = game && game.cur ? game.cur.x + 1.5 : 4.5;
     switch (type) {
-      case 'move': Snd.play('move'); break;
-      case 'rotate': Snd.play('rotate'); break;
+      case 'move': Snd.play('move', { x: pxPos }); break;
+      case 'rotate': Snd.play('rotate', { x: pxPos }); break;
       case 'hold': Snd.play('hold'); break;
       case 'hardDrop': {
         lastWasHardDrop = true;
-        Snd.play('hardDrop');
+        Snd.play('hardDrop', { x: d.x + 1.5 });
         const fin = SHAPES[d.type][d.rot].map(([cx, cy]) => [d.x + cx, d.y + cy]);
         const cols = {};
         for (const [x, y] of d.trail) cols[x] = Math.min(cols[x] == null ? 99 : cols[x], y);
         const finTop = {};
         for (const [x, y] of fin) finTop[x] = Math.min(finTop[x] == null ? 99 : finTop[x], y);
-        if (d.dist > 0) for (const x in cols) fx.streaks.push({ x: +x, y0: cols[x], y1: finTop[x], color: COLORS[d.type], t: 0, life: 0.28 });
+        if (d.dist > 0) for (const x in cols) fx.streaks.push({ x: +x, y0: cols[x], y1: finTop[x], color: COLORS[d.type], t: 0, life: 0.3 });
         const occupied = new Set(fin.map((c) => c.join()));
         for (const [x, y] of fin) {
           if (occupied.has(`${x},${y + 1}`)) continue;
           const [px, py] = cellPos(x, y + 1);
-          burst(px + cell / 2, py, COLORS[d.type], fxLevel() === 'low' ? 3 : 7, cell * 6, 0.45, cell * 14);
+          burst(px + cell / 2, py, COLORS[d.type], fxLevel() === 'low' ? 3 : 8, cell * 6.5, 0.48, cell * 14);
         }
         fx.shake = Math.max(fx.shake, Math.min(1 + d.dist * 0.2, 5));
         fx.impactV += Math.min(30 + d.dist * 8, 200);
@@ -568,10 +676,10 @@
         break;
       }
       case 'lock': {
-        if (!lastWasHardDrop) { Snd.play('lock'); fx.impactV += 18; }
+        if (!lastWasHardDrop) { Snd.play('lock', { x: pxPos }); fx.impactV += 18; }
         if (d.lines === 0) Snd.setBoost(0);
         lastWasHardDrop = false;
-        fx.lockFlash.push({ cells: d.cells, t: 0, life: 0.16 });
+        fx.lockFlash.push({ cells: d.cells, t: 0, life: 0.18 });
         if (d.tspin && d.lines === 0) { Snd.play('tspinNoLines'); popup(['T-SPIN' + (d.mini ? ' MINI' : '')], '#d9a8ff'); }
         break;
       }
@@ -1550,8 +1658,8 @@
   function releaseWake() { try { if (wakeLock) wakeLock.release(); } catch (_) { /* ignore */ } wakeLock = null; }
 
   // ================= 繪圖 =================
-  let beat = 0;
-  let fftLast = 0, fftBass = 0, beatSmooth = 0;
+  let beat = 0, midEnergy = 0, highEnergy = 0;
+  let fftLast = 0, fftBass = 0, fftMid = 0, fftHigh = 0, beatSmooth = 0, midSmooth = 0, highSmooth = 0;
   let intensity = 0;
   function drawBackground(t) {
     const B = boardInfo();
@@ -1570,12 +1678,13 @@
     } else if (scene) {
       scene.draw(ctx, t, beat, B);
     }
-    // 場地後方光暈（隨節拍呼吸）
+    // 場地後方光暈（隨節拍與中高頻呼吸）
     if (!game) return;
     const cx = B.cx, cy = B.cy;
-    const rad = cell * (13 + fx.pulse * 5 + beat * 1.5);
+    const rad = cell * (13.5 + fx.pulse * 5.5 + beat * 1.8 + midEnergy * 0.9);
     const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-    rg.addColorStop(0, rgb(accent, 0.16 + fx.pulse * 0.25 + beat * 0.06));
+    rg.addColorStop(0, rgb(accent, 0.17 + fx.pulse * 0.25 + beat * 0.08));
+    rg.addColorStop(0.55, rgb(accent, 0.06 + midEnergy * 0.04));
     rg.addColorStop(1, rgb(accent, 0));
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = rg; ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
@@ -1585,17 +1694,81 @@
   function drawWell() {
     const g = ctx;
     const x = bx, y = by, w = cell * 10, h = cell * VIS;
-    g.fillStyle = 'rgba(2,4,18,0.74)';
-    g.fillRect(x, y, w, h);
-    g.strokeStyle = 'rgba(255,255,255,0.045)'; g.lineWidth = 1;
+    const isLight = !!THEMES[themeIdx].light;
+    const rad = cell * 0.28;
+
+    // 場地深色霧面玻璃底（在淺色水墨/竹林場景也維持極高方塊辨識度）
+    g.save();
+    rr(g, x, y, w, h, rad);
+    const wellGr = g.createLinearGradient(x, y, x, y + h);
+    if (isLight) {
+      wellGr.addColorStop(0, 'rgba(10,13,24,0.84)');
+      wellGr.addColorStop(1, 'rgba(18,22,36,0.90)');
+    } else {
+      wellGr.addColorStop(0, 'rgba(3,6,20,0.74)');
+      wellGr.addColorStop(0.5, 'rgba(4,8,24,0.78)');
+      wellGr.addColorStop(1, 'rgba(6,10,30,0.86)');
+    }
+    g.fillStyle = wellGr;
+    g.fill();
+    g.clip();
+
+    // 細緻微光網格 + 交點星點（比粗格線更俐落通透）
+    g.strokeStyle = 'rgba(255,255,255,0.036)'; g.lineWidth = 1;
     g.beginPath();
     for (let i = 1; i < 10; i++) { g.moveTo(x + i * cell, y); g.lineTo(x + i * cell, y + h); }
     for (let j = 1; j < VIS; j++) { g.moveTo(x, y + j * cell); g.lineTo(x + w, y + j * cell); }
     g.stroke();
-    g.shadowColor = rgb(accent, 0.9); g.shadowBlur = cell * (0.5 + beat * 0.5 + fx.pulse * 0.6);
-    g.strokeStyle = rgb(mix(accent, [255, 255, 255], beat * 0.3), 0.7 + beat * 0.3); g.lineWidth = 2;
-    g.strokeRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = rgb(mix(accent, [255, 255, 255], 0.55), 0.14 + highEnergy * 0.14);
+    for (let i = 1; i < 10; i++) {
+      for (let j = 1; j < VIS; j++) {
+        g.fillRect(x + i * cell - 0.75, y + j * cell - 0.75, 1.5, 1.5);
+      }
+    }
+
+    // 頂部危險區紅光警示（當堆疊高度接近頂部）
+    let topUsed = H;
+    const b = game.board;
+    for (let ry = HIDDEN; ry < HIDDEN + 5; ry++) {
+      for (let rx = 0; rx < W; rx++) { if (b[ry][rx]) { topUsed = ry; break; } }
+      if (topUsed < H) break;
+    }
+    if (topUsed < HIDDEN + 5) {
+      const danger = (1 - (topUsed - HIDDEN) / 5) * (0.45 + 0.55 * Math.sin(performance.now() / 160));
+      const dg = g.createLinearGradient(0, y, 0, y + cell * 4.5);
+      dg.addColorStop(0, `rgba(255,60,85,${0.34 * danger})`);
+      dg.addColorStop(1, 'rgba(255,60,85,0)');
+      g.fillStyle = dg; g.fillRect(x, y, w, cell * 4.5);
+    }
+
+    // 底部音樂能量反光條
+    const eqH = cell * (0.65 + beat * 1.1 + midEnergy * 0.5);
+    const eqG = g.createLinearGradient(0, y + h, 0, y + h - eqH);
+    eqG.addColorStop(0, rgb(accent, 0.24 + beat * 0.24));
+    eqG.addColorStop(1, rgb(accent, 0));
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = eqG; g.fillRect(x, y + h - eqH, w, eqH);
+    g.globalCompositeOperation = 'source-over';
+    g.restore();
+
+    // 場地發光外框
+    g.shadowColor = rgb(accent, 0.92); g.shadowBlur = cell * (0.45 + beat * 0.55 + fx.pulse * 0.65);
+    g.strokeStyle = rgb(mix(accent, [255, 255, 255], beat * 0.35 + fx.pulse * 0.25), 0.72 + beat * 0.28);
+    g.lineWidth = 2;
+    rr(g, x - 1, y - 1, w + 2, h + 2, rad); g.stroke();
     g.shadowBlur = 0;
+
+    // 四角精緻光束括號
+    const cl = cell * 0.72;
+    g.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.7), 0.92);
+    g.lineWidth = 2.4; g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(x - 1, y + cl); g.lineTo(x - 1, y - 1); g.lineTo(x + cl, y - 1);
+    g.moveTo(x + w - cl, y - 1); g.lineTo(x + w + 1, y - 1); g.lineTo(x + w + 1, y + cl);
+    g.moveTo(x - 1, y + h - cl); g.lineTo(x - 1, y + h + 1); g.lineTo(x + cl, y + h + 1);
+    g.moveTo(x + w - cl, y + h + 1); g.lineTo(x + w + 1, y + h + 1); g.lineTo(x + w + 1, y + h - cl);
+    g.stroke();
+    g.lineCap = 'butt';
   }
 
   function drawBoard() {
@@ -1614,21 +1787,21 @@
     if (fxLevel() !== 'low' && beat > 0.06) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = beat * 0.22;
+      ctx.globalAlpha = beat * 0.24;
       for (let y = HIDDEN; y < H; y++) {
         const row = b[y];
         for (let x = 0; x < W; x++) if (row[x] && row[x] !== 9) drawCell(ID_TYPE[row[x]], bx + x * cell, by + (y - HIDDEN) * cell, cell);
       }
       ctx.restore();
     }
-    // Zone 累積行：白光脈動
+    // Zone 累積行：珍珠白光脈動
     if (game.zoneRows) {
-      const k = 0.35 + 0.25 * Math.sin(performance.now() / 180) + zoneFx.hit * 0.4;
+      const k = 0.38 + 0.25 * Math.sin(performance.now() / 170) + zoneFx.hit * 0.42;
       const top = by + (VIS - game.zoneRows) * cell;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const gr = ctx.createLinearGradient(0, top, 0, by + cell * VIS);
-      gr.addColorStop(0, `rgba(220,235,255,${k * 0.5})`); gr.addColorStop(1, `rgba(160,200,255,${k * 0.2})`);
+      gr.addColorStop(0, `rgba(235,244,255,${k * 0.56})`); gr.addColorStop(1, `rgba(160,210,255,${k * 0.22})`);
       ctx.fillStyle = gr; ctx.fillRect(bx, top, cell * 10, game.zoneRows * cell);
       ctx.restore();
     }
@@ -1638,14 +1811,47 @@
     const p = game.cur;
     if (!p) return;
     const type = p.type;
+    const col = hex(COLORS[type]);
     if (settings.ghost) {
       const gy = game.ghostY();
-      const col = hex(COLORS[type]);
-      ctx.fillStyle = rgb(col, 0.13); ctx.strokeStyle = rgb(col, 0.65); ctx.lineWidth = 1.5;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 220);
+      // 柔和垂直落點導引光
+      if (gy > p.y + 1) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const seenCol = new Set();
+        for (const [cx, cy] of SHAPES[type][p.rot]) {
+          const gx = p.x + cx;
+          if (seenCol.has(gx)) continue;
+          seenCol.add(gx);
+          const x = bx + gx * cell;
+          const y0 = Math.max(by, by + (p.y + cy - HIDDEN) * cell);
+          const y1 = by + (gy + cy - HIDDEN) * cell;
+          if (y1 > y0) {
+            const beam = ctx.createLinearGradient(0, y0, 0, y1);
+            beam.addColorStop(0, rgb(col, 0));
+            beam.addColorStop(1, rgb(col, 0.08 + pulse * 0.04));
+            ctx.fillStyle = beam;
+            ctx.fillRect(x + cell * 0.14, y0, cell * 0.72, y1 - y0);
+          }
+        }
+        ctx.restore();
+      }
+      ctx.fillStyle = rgb(col, 0.11 + pulse * 0.05);
+      ctx.strokeStyle = rgb(mix(col, [255, 255, 255], 0.35), 0.72 + pulse * 0.2);
+      ctx.lineWidth = 1.6;
+      const bk = cell * 0.24;
       for (const [cx, cy] of SHAPES[type][p.rot]) {
         if (gy + cy < HIDDEN) continue;
         const x = bx + (p.x + cx) * cell, y = by + (gy + cy - HIDDEN) * cell;
         rr(ctx, x + 1.5, y + 1.5, cell - 3, cell - 3, cell * 0.18); ctx.fill(); ctx.stroke();
+        // 四角高亮標記
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + 2 + bk); ctx.lineTo(x + 2, y + 2); ctx.lineTo(x + 2 + bk, y + 2);
+        ctx.moveTo(x + cell - 2 - bk, y + cell - 2); ctx.lineTo(x + cell - 2, y + cell - 2); ctx.lineTo(x + cell - 2, y + cell - 2 - bk);
+        ctx.stroke();
+        ctx.strokeStyle = rgb(mix(col, [255, 255, 255], 0.35), 0.72 + pulse * 0.2); ctx.lineWidth = 1.6;
       }
     }
     const grounded = game.grounded();
@@ -1657,7 +1863,7 @@
       const x = bx + (p.x + cx) * cell, y = by + (gy - HIDDEN + frac) * cell;
       drawCell(type, x, y, cell);
       if (lockP > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${lockP * 0.38})`;
+        ctx.fillStyle = `rgba(255,255,255,${lockP * 0.42})`;
         rr(ctx, x + 1, y + 1, cell - 2, cell - 2, cell * 0.2); ctx.fill();
       }
     }
@@ -1677,40 +1883,90 @@
     ctx.fillText(text, x, y);
   }
   function fitLabel(text, x, y, maxW, size, color, align) {
-    ctx.font = `700 ${size}px system-ui, sans-serif`;
+    ctx.font = `700 ${size}px system-ui, -apple-system, "Noto Sans TC", sans-serif`;
     const w = ctx.measureText(text).width;
     label(text, x, y, w > maxW ? size * maxW / w : size, color, align, 700);
   }
   function panelBox(x, y, w, h) {
-    ctx.fillStyle = 'rgba(2,4,18,0.55)';
-    rr(ctx, x, y, w, h, cell * 0.3); ctx.fill();
-    ctx.strokeStyle = rgb(accent, 0.3); ctx.lineWidth = 1; ctx.stroke();
+    const r = cell * 0.34;
+    const isLight = !!THEMES[themeIdx].light;
+    const gr = ctx.createLinearGradient(x, y, x, y + h);
+    gr.addColorStop(0, isLight ? 'rgba(12,16,30,0.84)' : 'rgba(8,12,28,0.78)');
+    gr.addColorStop(1, isLight ? 'rgba(8,10,22,0.90)' : 'rgba(3,5,16,0.84)');
+    ctx.fillStyle = gr;
+    rr(ctx, x, y, w, h, r); ctx.fill();
+    // 頂部玻璃微光邊
+    ctx.save();
+    rr(ctx, x, y, w, h, r); ctx.clip();
+    const topHi = ctx.createLinearGradient(x, y, x, y + cell * 0.9);
+    topHi.addColorStop(0, 'rgba(255,255,255,0.13)');
+    topHi.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = topHi; ctx.fillRect(x, y, w, cell * 0.9);
+    ctx.restore();
+    ctx.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.25), 0.42 + beat * 0.16);
+    ctx.lineWidth = 1.1;
+    rr(ctx, x, y, w, h, r); ctx.stroke();
   }
 
   function drawHud() {
     const lx = bx - gap - sideW;
     const rx = bx + cell * 10 + gap;
-    const dim = 'rgba(200,210,245,0.75)';
+    const dim = 'rgba(210,220,255,0.78)';
     panelBox(lx, by, sideW, cell * 3.2);
-    label('HOLD', lx + sideW / 2, by + cell * 0.55, cell * 0.42, dim, 'center');
+    label('HOLD', lx + sideW / 2, by + cell * 0.55, cell * 0.4, dim, 'center', 700);
     if (game.hold) drawPreview(game.hold, lx + sideW / 2, by + cell * 2.05, cell * 0.62, game.canHold ? 1 : 0.35);
-    const stats = vs ? [] : [['SCORE', game.score.toLocaleString()], ['LEVEL', String(game.level)], ['LINES', String(game.lines)]];
-    stats.forEach(([k, v], i) => {
-      const y = by + cell * (3.9 + i * 2.5);
-      panelBox(lx, y, sideW, cell * 2.1);
-      label(k, lx + sideW / 2, y + cell * 0.5, cell * 0.38, dim, 'center');
-      fitLabel(v, lx + sideW / 2, y + cell * 1.3, sideW - cell * 0.4, cell * 0.85, '#fff', 'center');
-    });
+
+    if (!vs) {
+      // SCORE
+      const y0 = by + cell * 3.9;
+      panelBox(lx, y0, sideW, cell * 2.1);
+      label('SCORE', lx + sideW / 2, y0 + cell * 0.48, cell * 0.36, dim, 'center', 700);
+      fitLabel(game.score.toLocaleString(), lx + sideW / 2, y0 + cell * 1.32, sideW - cell * 0.36, cell * 0.84, '#fff', 'center');
+
+      // LEVEL + 關卡名稱與進度條
+      const y1 = by + cell * 6.4;
+      panelBox(lx, y1, sideW, cell * 2.25);
+      label(`LV.${game.level}`, lx + sideW / 2, y1 + cell * 0.46, cell * 0.38, rgb(mix(accent, [255, 255, 255], 0.45)), 'center', 800);
+      fitLabel(THEMES[themeIdx].name, lx + sideW / 2, y1 + cell * 1.16, sideW - cell * 0.36, cell * 0.62, '#fff', 'center');
+      const lpl = game.settings.linesPerLevel || 30;
+      const prog = (game.lines % lpl) / lpl;
+      const bw = sideW - cell * 0.56, bx0 = lx + cell * 0.28, by0 = y1 + cell * 1.78, bh = Math.max(3, cell * 0.16);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      rr(ctx, bx0, by0, bw, bh, bh / 2); ctx.fill();
+      if (prog > 0) {
+        ctx.fillStyle = rgb(mix(accent, [255, 255, 255], 0.35));
+        rr(ctx, bx0, by0, Math.max(bh, bw * prog), bh, bh / 2); ctx.fill();
+      }
+
+      // LINES
+      const y2 = by + cell * 9.05;
+      panelBox(lx, y2, sideW, cell * 2.1);
+      label('LINES', lx + sideW / 2, y2 + cell * 0.48, cell * 0.36, dim, 'center', 700);
+      fitLabel(String(game.lines), lx + sideW / 2, y2 + cell * 1.32, sideW - cell * 0.36, cell * 0.84, '#fff', 'center');
+    }
+
     panelBox(rx, by, sideW, cell * 12.4);
-    label('NEXT', rx + sideW / 2, by + cell * 0.55, cell * 0.42, dim, 'center');
+    label('NEXT', rx + sideW / 2, by + cell * 0.55, cell * 0.4, dim, 'center', 700);
+    // 第一顆 NEXT 微光背景
+    ctx.fillStyle = rgb(accent, 0.08 + beat * 0.05);
+    rr(ctx, rx + cell * 0.2, by + cell * 0.95, sideW - cell * 0.4, cell * 2.1, cell * 0.24); ctx.fill();
     game.next(5).forEach((t, i) => {
-      const s = i === 0 ? cell * 0.7 : cell * 0.55;
-      const cy = by + cell * (1.9 + (i === 0 ? 0 : 0.5) + i * 2.2);
-      drawPreview(t, rx + sideW / 2, cy, s, i === 0 ? 1 : 0.85);
+      const s = i === 0 ? cell * 0.72 : cell * 0.54;
+      const cy = by + cell * (1.98 + (i === 0 ? 0 : 0.48) + i * 2.2);
+      drawPreview(t, rx + sideW / 2, cy, s, i === 0 ? 1 : 0.84);
     });
     let y = by + cell * 13;
-    if (game.combo > 0) { label(`${game.combo} COMBO`, rx + sideW / 2, y + cell * 0.5, cell * 0.55, '#8be9ff', 'center', 800); y += cell * 1.2; }
-    if (game.b2b) label('B2B', rx + sideW / 2, y + cell * 0.5, cell * 0.55, '#ffe98a', 'center', 800);
+    if (game.combo > 0) {
+      ctx.save(); ctx.shadowColor = '#6ee7ff'; ctx.shadowBlur = cell * 0.45;
+      label(`${game.combo} COMBO`, rx + sideW / 2, y + cell * 0.5, cell * 0.56, '#9cf0ff', 'center', 800);
+      ctx.restore();
+      y += cell * 1.25;
+    }
+    if (game.b2b) {
+      ctx.save(); ctx.shadowColor = '#ffd866'; ctx.shadowBlur = cell * 0.45;
+      label('B2B', rx + sideW / 2, y + cell * 0.5, cell * 0.56, '#ffe98a', 'center', 800);
+      ctx.restore();
+    }
     if (vs) drawVsHud(lx, rx);
     else drawZoneMeter(lx);
   }
@@ -1719,19 +1975,25 @@
     const z = game.zone, m = z ? Math.max(0, z.t / z.max) : game.zoneMeter;
     const ready = !z && m >= 0.25;
     panelBox(lx, y, sideW, h);
-    const cx = lx + sideW / 2, cy = y + h * 0.56, r = Math.min(sideW, h) * 0.3;
-    ctx.lineWidth = cell * 0.22;
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    const cx = lx + sideW / 2, cy = y + h * 0.62, r = Math.min(sideW, h) * 0.27;
+    ctx.lineWidth = cell * 0.2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
-    ctx.strokeStyle = z ? '#e6eeff' : ready ? rgb(mix(accent, [255, 255, 255], 0.5)) : rgb(accent, 0.7);
-    if (ready || z) { ctx.shadowColor = '#fff'; ctx.shadowBlur = cell * (0.4 + 0.3 * Math.sin(performance.now() / 200)); }
+    ctx.strokeStyle = z ? '#eef5ff' : ready ? rgb(mix(accent, [255, 255, 255], 0.55)) : rgb(accent, 0.82);
+    if (ready || z) { ctx.shadowColor = z ? '#d8eeff' : rgb(accent); ctx.shadowBlur = cell * (0.45 + 0.35 * Math.sin(performance.now() / 190)); }
+    ctx.lineCap = 'round';
     ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + TAU * m); ctx.stroke();
+    ctx.lineCap = 'butt';
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5;
-    for (let q = 0; q < 4; q++) { const a = -Math.PI / 2 + q * Math.PI / 2; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (r - cell * 0.13), cy + Math.sin(a) * (r - cell * 0.13)); ctx.lineTo(cx + Math.cos(a) * (r + cell * 0.13), cy + Math.sin(a) * (r + cell * 0.13)); ctx.stroke(); }
-    label('ZONE', lx + sideW / 2, y + cell * 0.42, cell * 0.36, z || ready ? '#fff' : 'rgba(200,210,245,0.75)', 'center', 700);
-    if (z) label(String(game.zoneRows), cx, cy, cell * 0.55, '#fff', 'center', 800);
-    else if (ready) label('發動', cx, cy, cell * 0.36, '#fff', 'center', 700);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.4;
+    for (let q = 0; q < 4; q++) {
+      const a = -Math.PI / 2 + q * Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (r - cell * 0.12), cy + Math.sin(a) * (r - cell * 0.12));
+      ctx.lineTo(cx + Math.cos(a) * (r + cell * 0.12), cy + Math.sin(a) * (r + cell * 0.12)); ctx.stroke();
+    }
+    label('ZONE', lx + sideW / 2, y + cell * 0.4, cell * 0.35, z || ready ? '#fff' : 'rgba(220,228,255,0.85)', 'center', 700);
+    if (z) label(String(game.zoneRows), cx, cy, cell * 0.54, '#fff', 'center', 800);
+    else if (ready) label('發動', cx, cy, cell * 0.34, '#fff', 'center', 700);
     zoneBtn.classList.toggle('ready', ready);
   }
   const TAU = Math.PI * 2;
@@ -1739,13 +2001,15 @@
     const z = game.zone;
     const k = zoneFx.on;
     if (k <= 0.01) return;
-    // 時間停止：整個畫面偏藍變暗，場地四周白光
-    ctx.fillStyle = `rgba(6,10,30,${0.45 * k})`;
+    ctx.fillStyle = `rgba(6,10,30,${0.42 * k})`;
     ctx.fillRect(0, 0, vw, vh);
     if (z) {
       const m = Math.max(0, z.t / z.max);
-      ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(bx, by - cell * 0.45, cell * 10, cell * 0.18);
-      ctx.fillStyle = m < 0.15 ? '#ffd27a' : '#e6eeff'; ctx.fillRect(bx, by - cell * 0.45, cell * 10 * m, cell * 0.18);
+      const barH = cell * 0.2;
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      rr(ctx, bx, by - cell * 0.48, cell * 10, barH, barH / 2); ctx.fill();
+      ctx.fillStyle = m < 0.15 ? '#ffd27a' : '#eef5ff';
+      rr(ctx, bx, by - cell * 0.48, Math.max(barH, cell * 10 * m), barH, barH / 2); ctx.fill();
     }
   }
 
@@ -1753,7 +2017,7 @@
     const g = ctx;
     for (const f of fx.lockFlash) {
       const a = 1 - f.t / f.life;
-      g.fillStyle = `rgba(255,255,255,${a * 0.55})`;
+      g.fillStyle = `rgba(255,255,255,${a * 0.58})`;
       for (const [x, y] of f.cells) {
         if (y < HIDDEN) continue;
         const [px, py] = cellPos(x, y);
@@ -1762,35 +2026,49 @@
     }
     g.globalCompositeOperation = 'lighter';
     for (const s of fx.streaks) {
-      const a = 1 - s.t / s.life;
+      const a = (1 - s.t / s.life);
+      const a2 = a * a;
       const [px, py0] = cellPos(s.x, s.y0);
       const py1 = cellPos(s.x, s.y1)[1];
       const gr = g.createLinearGradient(0, py0, 0, py1);
       const c = hex(s.color);
-      gr.addColorStop(0, rgb(c, 0)); gr.addColorStop(1, rgb(c, 0.55 * a));
-      g.fillStyle = gr; g.fillRect(px + cell * 0.1, py0, cell * 0.8, py1 - py0);
+      gr.addColorStop(0, rgb(c, 0));
+      gr.addColorStop(0.75, rgb(c, 0.32 * a2));
+      gr.addColorStop(1, rgb(mix(c, [255, 255, 255], 0.45), 0.65 * a2));
+      g.fillStyle = gr;
+      const w = cell * (0.55 + 0.3 * a);
+      g.fillRect(px + (cell - w) / 2, py0, w, py1 - py0);
     }
     for (const f of fx.flashes) {
       const k = f.t / f.life;
       const a = (1 - k) * (1 - k);
       const y = by + (f.y - HIDDEN) * cell + cell / 2;
-      const hh = cell * (0.6 + k * 1.6);
+      const hh = cell * (0.65 + k * 1.75);
       const gr = g.createLinearGradient(0, y - hh, 0, y + hh);
-      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.fillRect(bx - cell * k, y - hh, cell * 10 + cell * 2 * k, hh * 2);
+      gr.addColorStop(0, rgb(accent, 0));
+      gr.addColorStop(0.35, rgb(accent, a * 0.45));
+      gr.addColorStop(0.5, `rgba(255,255,255,${a})`);
+      gr.addColorStop(0.65, rgb(accent, a * 0.45));
+      gr.addColorStop(1, rgb(accent, 0));
+      g.fillStyle = gr; g.fillRect(bx - cell * k * 1.4, y - hh, cell * 10 + cell * 2.8 * k, hh * 2);
     }
     for (const r of fx.rings) {
       const k = r.t / r.life;
       const cx = bx + cell * 5, cy = by + cell * 10;
-      const rad = cell * (r.small ? 4 : 5) + cell * (r.small ? 10 : 22) * k * (2 - k);
-      g.strokeStyle = rgb(accent, (1 - k) * 0.9);
-      g.lineWidth = cell * (r.small ? 0.25 : 0.7) * (1 - k) + 1;
+      const rad = cell * (r.small ? 4 : 5) + cell * (r.small ? 11 : 23) * k * (2 - k);
+      g.strokeStyle = rgb(mix(accent, [255, 255, 255], 0.35), (1 - k) * 0.92);
+      g.lineWidth = cell * (r.small ? 0.24 : 0.68) * (1 - k) + 1;
       g.beginPath(); g.arc(cx, cy, rad, 0, 6.283); g.stroke();
     }
+    // 菱形星火＋柔光粒子（取代單調方形粒子）
     for (const p of fx.particles) {
       const a = Math.max(0, p.life / p.max);
-      g.fillStyle = rgb(hex(p.color), Math.min(1, a));
-      g.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      const c = hex(p.color);
+      const r = p.size * (0.55 + a * 0.55);
+      g.fillStyle = rgb(mix(c, [255, 255, 255], a * 0.45), Math.min(1, a * 1.1));
+      g.beginPath();
+      g.moveTo(p.x, p.y - r); g.lineTo(p.x + r * 0.72, p.y); g.lineTo(p.x, p.y + r); g.lineTo(p.x - r * 0.72, p.y);
+      g.closePath(); g.fill();
     }
     g.globalCompositeOperation = 'source-over';
     for (const p of fx.shards) {
@@ -1804,15 +2082,21 @@
     for (const pop of fx.popups) {
       const k = pop.t / pop.life;
       const a = k < 0.12 ? k / 0.12 : Math.max(0, 1 - (k - 0.55) / 0.45);
-      const sc = k < 0.12 ? 1.25 - k / 0.12 * 0.25 : 1;
-      const cx = bx + cell * 5, cy = by + cell * 7 - k * cell * 1.2;
+      const sc = k < 0.12 ? 1.32 - ease(k / 0.12) * 0.32 : 1;
+      const cx = bx + cell * 5, cy = by + cell * 7 - k * cell * 1.3;
       pop.lines.forEach((ln, i) => {
         ctx.save();
         ctx.globalAlpha = a;
-        ctx.translate(cx, cy + (i ? cell * (0.5 + i) : 0));
+        ctx.translate(cx, cy + (i ? cell * (0.55 + i) : 0));
         ctx.scale(sc, sc);
-        ctx.shadowColor = pop.color; ctx.shadowBlur = cell * 0.7;
-        label(ln, 0, 0, i === 0 ? cell * 1.15 : cell * 0.7, i === 0 ? pop.color : '#fff', 'center', 800);
+        const fsz = i === 0 ? cell * 1.18 : cell * 0.72;
+        ctx.font = `800 ${fsz}px system-ui, -apple-system, "Noto Sans TC", sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = Math.max(2, fsz * 0.14); ctx.strokeStyle = 'rgba(4,6,18,0.65)'; ctx.lineJoin = 'round';
+        ctx.strokeText(ln, 0, 0);
+        ctx.shadowColor = pop.color; ctx.shadowBlur = cell * 0.75;
+        ctx.fillStyle = i === 0 ? pop.color : '#fff';
+        ctx.fillText(ln, 0, 0);
         ctx.restore();
       });
     }
@@ -1833,7 +2117,6 @@
 
   function render(t) {
     if (sdpr < dpr) {
-      // 場景畫在低解析度畫布上再放大（場景本來就是柔和的漸層，肉眼幾乎看不出差別）
       const main = ctx;
       ctx = sceneCtx;
       ctx.setTransform(sdpr, 0, 0, sdpr, 0, 0);
@@ -1877,7 +2160,6 @@
 
   // ================= 主迴圈 =================
   let last = performance.now();
-  // 幀率計：每秒更新一次，顯示畫面幀數與每幀運算時間
   const fpsStat = { n: 0, acc: 0, work: 0, fps: 0, ms: 0 };
   function drawFps() {
     ctx.save();
@@ -1889,7 +2171,6 @@
     ctx.restore();
   }
   let perfAcc = 0, perfN = 0;
-  // 淺色場景（水墨）光暈要壓低，避免白紙過曝
   function bloomScale() {
     const s1 = scene && scene.bloomScale != null ? scene.bloomScale : 1;
     if (!prevScene || sceneFade >= 1) return s1;
@@ -1898,7 +2179,6 @@
   }
   function frame(ts) {
     requestAnimationFrame(frame);
-    // 省電模式：上限 60fps（120Hz 螢幕就每兩次刷新畫一次）
     if (powerSave() && ts - last < 1000 / 60 - 3) return;
     const t0 = performance.now();
     const dt = Math.min(50, ts - last); last = ts;
@@ -1919,20 +2199,26 @@
     updateVs(dt);
     const bi = Snd.beatInfo();
     if (fxLevel() !== 'low' && Snd.analyser && bi.playing) {
-      // 用 FFT 讀低音能量驅動畫面（每秒最多約 60 次），衰減讓光暈有餘韻
-      if (ts - fftLast >= 15) { fftLast = ts; fftBass = Snd.bassLevel(); }
+      if (ts - fftLast >= 15) {
+        fftLast = ts;
+        const e = Snd.energyLevels ? Snd.energyLevels() : { bass: Snd.bassLevel(), mid: 0, high: 0 };
+        fftBass = e.bass; fftMid = e.mid; fftHigh = e.high;
+      }
       beatSmooth = Math.max(fftBass, beatSmooth * Math.pow(0.004, dt / 1000));
-      beat = beatSmooth;
-    } else beat = bi.playing ? Math.exp(-bi.phase * 5) * (bi.drums ? 1 : 0.55) : 0;
-    // Zone：淡入淡出、結束前 1.5 秒開始漸強
+      midSmooth = Math.max(fftMid, midSmooth * Math.pow(0.015, dt / 1000));
+      highSmooth = Math.max(fftHigh, highSmooth * Math.pow(0.02, dt / 1000));
+      beat = beatSmooth; midEnergy = midSmooth; highEnergy = highSmooth;
+    } else {
+      beat = bi.playing ? Math.exp(-bi.phase * 5) * (bi.drums ? 1 : 0.55) : 0;
+      midEnergy = beat * 0.5; highEnergy = beat * 0.4;
+    }
     const zOn = game && game.zone ? 1 : 0;
     zoneFx.on += (zOn - zoneFx.on) * Math.min(1, dt / 250);
     zoneFx.hit *= Math.pow(0.05, dt / 1000);
     if (game && game.zone && game.zone.t < 1500 && !zoneFx.crescendo && mode === 'playing') { zoneFx.crescendo = true; Snd.zoneCrescendo(game.zone.t / 1000); }
     updateTheme(dt);
-    const sdt = dt * (1 - 0.8 * zoneFx.on); // Zone 中背景慢動作
+    const sdt = dt * (1 - 0.8 * zoneFx.on);
     if (scene) { if (scene.setIntensity) scene.setIntensity(game ? intensity : 1); scene.update(sdt); }
-    // 有多首歌的關卡：一首播完就換下一首，不必等換關
     if (game && THEMES[themeIdx].songs && (mode === 'playing' || mode === 'paused')) {
       const sp = Snd.songProgress && Snd.songProgress();
       if (sp && sp.len && sp.bars >= sp.len && THEMES[themeIdx].songs.includes(sp.name)) Snd.playSong(nextSong(themeIdx, true), musicStage(), musicRate());
@@ -1941,12 +2227,10 @@
     if (tr && tr.prev) tr.prev.update(dt);
     updateFx(dt);
     render(ts);
-    // 效能保護：遊玩中連續 3 秒平均低於約 40fps，就自動關閉光暈後製
     if (post && mode === 'playing' && !window.__noPerfGuard) {
       perfAcc += dt; perfN++;
       if (perfAcc >= 3000) {
         if (perfAcc / perfN > 25) {
-          // 太慢：完整光暈 → 省電光暈 → 關閉光暈
           if (!post.lightMode) { post.setLight(true); document.body.classList.remove('post-on'); document.body.classList.add('post-light'); }
           else { post = null; document.body.classList.remove('post-light'); }
           popup(['已切換省電顯示'], '#8be9ff');
@@ -1956,12 +2240,14 @@
     }
     if (post) {
       const ok = post.render(canvas, {
-        bloom: (0.45 + beat * 0.25 + fx.pulse * 0.45) * bloomScale(),
-        thr: 0.68,
+        bloom: (0.48 + beat * 0.28 + midEnergy * 0.1 + fx.pulse * 0.46) * bloomScale(),
+        thr: 0.62,
         aberr: fx.aberr,
-        vig: 0.45,
+        vig: 0.42,
         flash: fx.flash,
-        grain: 0.035,
+        grain: 0.028,
+        zone: zoneFx.on,
+        accent: [accent[0] / 255, accent[1] / 255, accent[2] / 255],
         waves: fx.waves.slice(-3).map((w) => {
           const k = w.t / w.life;
           return { x: w.x, y: w.y, r: k * 1.1, s: w.s * (1 - k) };
