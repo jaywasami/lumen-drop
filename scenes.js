@@ -4591,172 +4591,545 @@
   }
 
   // =========================================================
-  // 主場應援（重製版）：現代巨蛋型棒球場、層疊看台與發光 LED 環形燈帶、
-  // 體積雲日落夜賽光影、掃射探照燈、熱血紅海應援浪潮與精修吉祥物
+  // 主場應援（旗艦重製版）：城市夜景天際線、巨蛋懸臂頂棚與記分燈翼、
+  // 雙層看台紅海與發光 LED 燈帶、重繪雙人動態啦啦隊與精修紅龍吉祥物、噴火煙火全壘打特效
   // =========================================================
-  function stadiumMascot(g, x, foot, s, t, cheer) {
-    t = t || 0; cheer = cheer == null ? 1 : cheer;
-    const RED = '#df1c2e', RED_D = '#8e0b1a', RED_L = '#ff5454', INK = '#2b080e';
-    const GOLD = '#ffd238', GOLD_D = '#c27b0e', WHITE = '#fffaf4', BLUE = '#2b8ef2';
-    const line = (w) => { g.strokeStyle = INK; g.lineWidth = w || 2.3; g.lineJoin = 'round'; g.lineCap = 'round'; };
-    const rg = (x0, y0, r, c0, c1) => {
-      const q = g.createRadialGradient(x0 - r * 0.35, y0 - r * 0.42, r * 0.08, x0, y0, r);
-      q.addColorStop(0, c0); q.addColorStop(1, c1); return q;
-    };
-    const bob = Math.abs(Math.sin(t * 4.2)) * (3 + cheer * 2.5);
-    const tilt = Math.sin(t * 2.1) * 0.045;
-    g.save(); g.translate(x, foot); g.scale(s, s);
+  // 閃亮金屬彩球（多層放射金屬絲＋光核）
+  function drawPom(g, x, y, r, col1, col2, t) {
+    g.save();
+    g.translate(x, y);
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + Math.sin(t * 6 + i) * 0.08;
+      const len = r * (0.82 + (i % 3) * 0.14);
+      g.save();
+      g.rotate(a);
+      g.fillStyle = i % 3 === 0 ? '#fff7d6' : i % 2 === 0 ? col1 : col2;
+      g.beginPath();
+      g.moveTo(0, -r * 0.18);
+      g.lineTo(len, 0);
+      g.lineTo(0, r * 0.18);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    const gr = g.createRadialGradient(-r * 0.2, -r * 0.2, 0, 0, 0, r * 0.68);
+    gr.addColorStop(0, '#ffffff');
+    gr.addColorStop(0.45, col2);
+    gr.addColorStop(1, col1);
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(0, 0, r * 0.52, 0, TAU); g.fill();
+    g.restore();
+  }
 
-    // 腳底柔和舞台陰影
-    g.fillStyle = 'rgba(20,8,12,0.34)';
-    g.beginPath(); g.ellipse(0, 2, 34 - bob * 0.4, 8, 0, 0, TAU); g.fill();
-    g.translate(0, -bob); g.rotate(tilt);
+  // 重繪動態啦啦隊（日系／職棒插畫風小龍女：表情、飄逸馬尾／雙馬尾、紅白球衣百褶裙、高舉金屬彩球舞動）
+  function stadiumCheerleader(g, x, foot, s, t, cheer, opt) {
+    t = t || 0; cheer = cheer == null ? 0.5 : cheer; opt = opt || {};
+    const ph = opt.phase || 0;
+    const RED = '#e61e36', RED_D = '#940b1e', RED_L = '#ff5a6c';
+    const GOLD = '#ffd44c', WHITE = '#fffcf8', SKIN = '#ffe7d6', SKIN_S = '#f0bfa4', INK = '#3a1420';
+    const hair = opt.hair || '#3a221c';
+    const hairHi = opt.hairHi || '#7c4e40';
+    const hairDark = opt.hairDark || '#1f100e';
+    const twin = !!opt.twin;
+    const line = (w) => { g.strokeStyle = INK; g.lineWidth = w || 1.85; g.lineJoin = 'round'; g.lineCap = 'round'; };
 
-    // ---- 尾巴（流線紅龍尾＋金色火焰尾簇）
-    g.save(); line(2.3);
-    const tailWag = Math.sin(t * 3.8) * 5;
-    const tg = g.createLinearGradient(14, -52, 54, -82);
-    tg.addColorStop(0, RED_D); tg.addColorStop(0.6, RED); tg.addColorStop(1, RED_L);
-    g.fillStyle = tg;
-    g.beginPath();
-    g.moveTo(14, -52);
-    g.bezierCurveTo(42, -48, 56, -62, 52 + tailWag, -82);
-    g.bezierCurveTo(44, -72, 34, -63, 16, -67);
-    g.closePath(); g.fill(); g.stroke();
-    const fg0 = g.createLinearGradient(46, -80, 62, -95);
-    fg0.addColorStop(0, '#ff8e1c'); fg0.addColorStop(0.55, GOLD); fg0.addColorStop(1, '#fff6b8');
-    g.fillStyle = fg0;
-    g.beginPath();
-    g.moveTo(52 + tailWag, -82); g.lineTo(61 + tailWag, -96); g.lineTo(54 + tailWag, -83);
-    g.lineTo(65 + tailWag, -87); g.lineTo(48 + tailWag, -73);
-    g.closePath(); g.fill(); g.stroke();
+    const beatBounce = Math.abs(Math.sin(t * 4.5 + ph)) * (3.5 + cheer * 4.2);
+    const sway = Math.sin(t * 2.25 + ph) * 3.0;
+    const tilt = Math.sin(t * 2.25 + ph) * 0.055;
+    const joy = cheer > 0.78;
+
+    g.save();
+    g.translate(x, foot);
+    g.scale(s, s);
+
+    // 腳底舞台投影
+    g.fillStyle = 'rgba(18,5,12,0.36)';
+    g.beginPath(); g.ellipse(0, 2, 26 - beatBounce * 0.35, 6.5, 0, 0, TAU); g.fill();
+
+    g.translate(sway * 0.45, -beatBounce);
+    g.rotate(tilt);
+
+    // ---- 1. 後髮（高馬尾或雙馬尾，隨節拍飄揚）
+    const hairLag = Math.sin(t * 4.5 + ph - 0.7) * 6;
+    g.save();
+    g.translate(0, -118);
+    line(1.85);
+    if (twin) {
+      for (const sx of [-1, 1]) {
+        const hg = g.createLinearGradient(sx * 16, -8, sx * 42, 42);
+        hg.addColorStop(0, hairHi); hg.addColorStop(0.55, hair); hg.addColorStop(1, hairDark);
+        g.fillStyle = hg;
+        g.beginPath();
+        g.moveTo(sx * 18, -10);
+        g.bezierCurveTo(sx * 38, -8 + hairLag * 0.3, sx * 44 + hairLag * 0.5, 18, sx * 30 + hairLag * 0.8, 44);
+        g.quadraticCurveTo(sx * 22 + hairLag * 0.4, 30, sx * 24 + hairLag * 0.2, 16);
+        g.quadraticCurveTo(sx * 18, 4, sx * 15, -2);
+        g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = RED;
+        g.beginPath(); g.ellipse(sx * 21, -8, 6.5, 3.8, sx * 0.35, 0, TAU); g.fill(); g.stroke();
+        g.fillStyle = GOLD; g.beginPath(); g.arc(sx * 19.5, -8, 2.3, 0, TAU); g.fill();
+      }
+    } else {
+      const sx = opt.flipHair ? -1 : 1;
+      const hg = g.createLinearGradient(sx * 10, -24, sx * 44, 38);
+      hg.addColorStop(0, hairHi); hg.addColorStop(0.5, hair); hg.addColorStop(1, hairDark);
+      g.fillStyle = hg;
+      g.beginPath();
+      g.moveTo(sx * 12, -20);
+      g.bezierCurveTo(sx * 38, -26 + hairLag * 0.4, sx * 48 + hairLag * 0.6, 10, sx * 36 + hairLag, 46);
+      g.quadraticCurveTo(sx * 24 + hairLag * 0.5, 28, sx * 26 + hairLag * 0.25, 10);
+      g.quadraticCurveTo(sx * 20, -6, sx * 10, -10);
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = RED;
+      g.beginPath(); g.ellipse(sx * 16, -20, 8, 4.5, sx * 0.45, 0, TAU); g.fill(); g.stroke();
+      g.beginPath(); g.ellipse(sx * 22, -14, 7.5, 4, -sx * 0.3, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = GOLD; g.beginPath(); g.arc(sx * 17.5, -17.5, 2.8, 0, TAU); g.fill();
+    }
     g.restore();
 
-    // ---- 雙腿與球鞋
+    // ---- 2. 雙腿（柔和曲線）、中筒白紅運動襪與球鞋
     for (const sx of [-1, 1]) {
-      line(2.2); g.fillStyle = WHITE;
-      g.beginPath(); g.roundRect(sx * 13 - 9, -40, 18, 26, 6); g.fill(); g.stroke();
-      g.strokeStyle = RED; g.lineWidth = 2.2;
-      g.beginPath(); g.moveTo(sx * 13 + sx * 8, -38); g.lineTo(sx * 13 + sx * 8, -16); g.stroke();
-      line(2.3); g.fillStyle = rg(sx * 15, -8, 16, RED_L, RED_D);
-      g.beginPath(); g.ellipse(sx * 15, -7, 15, 8.2, 0, 0, TAU); g.fill(); g.stroke();
-      g.fillStyle = WHITE; g.beginPath(); g.ellipse(sx * 15 + sx * 2, -3, 9.5, 2.8, 0, 0, TAU); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.ellipse(sx * 13, -11, 5, 2, -0.2, 0, TAU); g.fill();
+      const stepY = Math.max(0, Math.sin(t * 4.5 + ph + (sx > 0 ? Math.PI : 0))) * (2.5 + cheer * 2.5);
+      const lx = sx * 9.2 + sway * 0.14;
+      g.save();
+      g.translate(0, -stepY);
+      line(1.8);
+      const lg = g.createLinearGradient(lx - 5, -54, lx + 5, -12);
+      lg.addColorStop(0, SKIN); lg.addColorStop(1, SKIN_S);
+      g.fillStyle = lg;
+      g.beginPath();
+      g.moveTo(lx - 5.2, -52); g.lineTo(lx + 5.2, -52);
+      g.quadraticCurveTo(lx + 5.0, -34, lx + 4.1, -13);
+      g.lineTo(lx - 4.1, -13);
+      g.quadraticCurveTo(lx - 5.0, -34, lx - 5.2, -52);
+      g.closePath(); g.fill(); g.stroke();
+      // 白襪＋雙紅條紋
+      g.fillStyle = WHITE;
+      g.beginPath(); g.roundRect(lx - 4.5, -31, 9.0, 19, 3); g.fill(); g.stroke();
+      g.fillStyle = RED;
+      g.fillRect(lx - 4.0, -28, 8.0, 2.1);
+      g.fillRect(lx - 4.0, -24.2, 8.0, 2.1);
+      // 紅白運動球鞋
+      const sg = g.createLinearGradient(lx - 7, -14, lx + 9, -2);
+      sg.addColorStop(0, RED_L); sg.addColorStop(0.65, RED); sg.addColorStop(1, RED_D);
+      g.fillStyle = sg; line(1.9);
+      g.beginPath();
+      g.ellipse(lx + sx * 2.0, -6.5, 9.5, 5.4, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = WHITE;
+      g.beginPath(); g.ellipse(lx + sx * 2.2, -3.3, 8.2, 2.3, 0, 0, TAU); g.fill();
+      g.fillStyle = GOLD; g.fillRect(lx + sx * 1 - 2.4, -8.8, 4.8, 1.9);
+      g.restore();
     }
 
-    // ---- 身體（白底細紅條紋球衣＋立體賽璐璐陰影）
-    g.save(); line(2.5);
+    // ---- 3. 紅白百褶啦啦隊短裙（俏皮微張）
+    g.save();
+    line(1.85);
+    const skSw = sway * 0.55;
+    const skGr = g.createLinearGradient(-22, -66, 22, -42);
+    skGr.addColorStop(0, RED_L); skGr.addColorStop(0.45, RED); skGr.addColorStop(1, RED_D);
+    g.fillStyle = skGr;
     g.beginPath();
-    g.moveTo(-26, -86); g.quadraticCurveTo(-32, -58, -25, -36);
-    g.quadraticCurveTo(0, -30, 25, -36); g.quadraticCurveTo(32, -58, 26, -86);
-    g.quadraticCurveTo(0, -94, -26, -86); g.closePath();
-    g.fillStyle = WHITE; g.fill();
+    g.moveTo(-12.5, -67);
+    g.lineTo(12.5, -67);
+    g.quadraticCurveTo(21, -55, 25.5 + skSw, -44);
+    g.quadraticCurveTo(0 + skSw * 0.6, -40, -25.5 + skSw, -44);
+    g.quadraticCurveTo(-21, -55, -12.5, -67);
+    g.closePath(); g.fill();
     g.save(); g.clip();
-    g.strokeStyle = 'rgba(210,30,45,0.42)'; g.lineWidth = 1.1;
-    for (let k = -30; k <= 30; k += 6) { g.beginPath(); g.moveTo(k, -96); g.lineTo(k, -30); g.stroke(); }
-    const sh = g.createLinearGradient(-32, 0, 32, 0);
-    sh.addColorStop(0, 'rgba(90,45,65,0.28)'); sh.addColorStop(0.35, 'rgba(255,255,255,0.12)');
-    sh.addColorStop(0.7, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(90,45,65,0.34)');
-    g.fillStyle = sh; g.fillRect(-34, -96, 68, 70);
-    // 胸前熱血飄帶與背號
-    g.fillStyle = RED;
-    g.beginPath(); g.moveTo(-21, -61); g.quadraticCurveTo(-2, -66, 21, -80); g.lineTo(21, -74); g.quadraticCurveTo(0, -59, -21, -56); g.closePath(); g.fill();
-    g.fillStyle = RED_D; g.font = '800 13px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('85', 0, -45);
-    g.fillStyle = RED_D; g.fillRect(-34, -43, 68, 5.5);
-    g.fillStyle = GOLD; g.fillRect(-5, -43.5, 10, 6.5);
-    g.restore(); line(2.5); g.stroke();
-    g.strokeStyle = RED; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(-10, -89); g.lineTo(0, -78); g.lineTo(10, -89); g.stroke();
+    g.fillStyle = WHITE;
+    for (const px of [-13, 0, 13]) {
+      g.beginPath();
+      g.moveTo(px - 2, -66); g.lineTo(px + 2, -66);
+      g.lineTo(px + 5.5 + skSw * 0.7, -40); g.lineTo(px - 5.5 + skSw * 0.7, -40);
+      g.closePath(); g.fill();
+    }
+    g.strokeStyle = GOLD; g.lineWidth = 2.6;
+    g.beginPath(); g.moveTo(-28, -45); g.quadraticCurveTo(0, -41.5, 28, -45); g.stroke();
+    g.restore();
+    line(1.85); g.stroke();
     g.restore();
 
-    // ---- 雙臂（揮舞應援棒＋熱情舉手）
-    const arm = (sx, ang, withStick) => {
-      g.save(); g.translate(sx * 24, -82); g.rotate(ang);
-      line(2.2); g.fillStyle = WHITE; g.beginPath(); g.roundRect(-7, -2, 14, 16, 6); g.fill(); g.stroke();
-      g.fillStyle = rg(0, 18, 12, RED_L, RED_D); g.beginPath(); g.roundRect(-5.5, 12, 11, 14, 5); g.fill(); g.stroke();
-      if (withStick) {
-        g.save(); g.translate(0, 34); g.rotate(0.2);
-        const sg = g.createLinearGradient(-5, 0, 5, 0);
-        sg.addColorStop(0, '#ff8e8e'); sg.addColorStop(0.5, '#ff2a3a'); sg.addColorStop(1, '#9e0d1a');
-        g.fillStyle = sg; line(1.8);
-        g.beginPath(); g.roundRect(-4.5, -2, 9, 32, 4.5); g.fill(); g.stroke();
-        g.fillStyle = GOLD; g.fillRect(-4, 10, 8, 5);
-        g.restore();
-      }
-      g.fillStyle = rg(0, 31, 9, RED_L, RED_D); g.beginPath(); g.arc(0, 31, 8.5, 0, TAU); g.fill(); g.stroke();
-      g.fillStyle = WHITE;
-      for (const a of [-0.75, 0, 0.75]) {
-        g.beginPath(); g.ellipse(Math.sin(a) * 8, 31 + Math.cos(a) * 8, 2, 3.2, -a, 0, TAU); g.fill(); g.stroke();
-      }
+    // ---- 4. 啦啦隊紅白短版球衣上衣
+    g.save();
+    line(1.85);
+    g.fillStyle = SKIN;
+    g.fillRect(-10, -72, 20, 7);
+    const topGr = g.createLinearGradient(-15, -98, 15, -68);
+    topGr.addColorStop(0, RED_L); topGr.addColorStop(0.48, RED); topGr.addColorStop(1, RED_D);
+    g.fillStyle = topGr;
+    g.beginPath();
+    g.moveTo(-14, -96);
+    g.quadraticCurveTo(0, -101, 14, -96);
+    g.lineTo(12, -69);
+    g.quadraticCurveTo(0, -66, -12, -69);
+    g.closePath(); g.fill();
+    g.save(); g.clip();
+    g.fillStyle = WHITE;
+    g.beginPath(); g.moveTo(-16, -77); g.lineTo(16, -88); g.lineTo(16, -81); g.lineTo(-16, -70); g.closePath(); g.fill();
+    g.strokeStyle = GOLD; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(-16, -77); g.lineTo(16, -88); g.stroke();
+    g.restore();
+    line(1.85); g.stroke();
+    g.fillStyle = SKIN;
+    g.beginPath(); g.moveTo(-6.8, -97); g.lineTo(0, -87.5); g.lineTo(6.8, -97); g.closePath(); g.fill();
+    g.strokeStyle = WHITE; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(-7.2, -97); g.lineTo(0, -87.5); g.lineTo(7.2, -97); g.stroke();
+    g.restore();
+
+    // ---- 5. 雙臂向外高舉成活力 V 字舞動＋大顆閃亮金屬彩球！
+    const armDance = (sx) => {
+      // sx=-1 (左臂) 順時針 (+2.3 rad) 向左上舉起；sx=+1 (右臂) 逆時針 (-2.3 rad) 向右上舉起
+      const baseA = -sx * (2.15 + cheer * 0.42);
+      const waveA = Math.sin(t * 5.2 + ph + (sx > 0 ? 0.5 : 2.6)) * (0.28 + cheer * 0.22);
+      const ang = baseA + waveA;
+      g.save();
+      g.translate(sx * 13.5, -91);
+      g.rotate(ang);
+      line(1.8);
+      g.fillStyle = SKIN;
+      g.beginPath(); g.roundRect(-3.8, -2, 7.6, 26, 3.8); g.fill(); g.stroke();
+      // 白紅護腕
+      g.fillStyle = WHITE; g.beginPath(); g.roundRect(-4.3, 16, 8.6, 5.2, 2); g.fill(); g.stroke();
+      g.fillStyle = RED; g.fillRect(-3.9, 17.8, 7.8, 1.7);
+      // 閃亮大彩球
+      const pCol1 = sx < 0 ? (opt.pomA || '#ff243c') : (opt.pomB || '#ffaa18');
+      const pCol2 = sx < 0 ? '#ff8594' : '#ffea80';
+      drawPom(g, 0, 29, 15.5 + cheer * 2.4, pCol1, pCol2, t + ph + sx);
       g.restore();
     };
-    arm(-1, 0.45 + Math.sin(t * 5) * 0.12, false);
-    arm(1, -0.45 - cheer * (1.55 + Math.sin(t * 6.5) * 0.22), true);
+    armDance(-1);
+    armDance(1);
 
-    // ---- 頭部
-    g.save(); g.translate(0, -122); g.rotate(Math.sin(t * 2.4) * 0.05);
-    // 金色火焰鬃毛
-    for (const sx of [-1, 1]) {
-      const mg = g.createLinearGradient(sx * 30, -16, sx * 54, 16);
-      mg.addColorStop(0, '#ff9f1c'); mg.addColorStop(0.5, GOLD); mg.addColorStop(1, '#fff2a0');
-      g.fillStyle = mg; line(2.1);
-      g.beginPath(); g.moveTo(sx * 30, -14);
-      g.lineTo(sx * 48, -17); g.lineTo(sx * 40, -6); g.lineTo(sx * 55, -2);
-      g.lineTo(sx * 42, 6); g.lineTo(sx * 52, 15); g.lineTo(sx * 34, 16);
-      g.closePath(); g.fill(); g.stroke();
-    }
-    line(2.6); g.fillStyle = rg(0, -6, 44, RED_L, RED_D);
-    g.beginPath(); g.ellipse(0, -2, 38, 34, 0, 0, TAU); g.fill(); g.stroke();
-    // 臉頰立體光澤
+    // ---- 6. 頸部與精緻日系臉蛋
+    g.save();
+    g.translate(0, -118);
+    g.rotate(Math.sin(t * 2.25 + ph) * 0.055);
+    line(1.7); g.fillStyle = SKIN_S; g.beginPath(); g.roundRect(-4.2, 16, 8.4, 10, 3); g.fill(); g.stroke();
+    const fg = g.createRadialGradient(-5, -6, 4, 0, 2, 24);
+    fg.addColorStop(0, '#fff5ee'); fg.addColorStop(0.75, SKIN); fg.addColorStop(1, SKIN_S);
+    g.fillStyle = fg; line(1.9);
     g.beginPath();
-    g.moveTo(-30, -8); g.bezierCurveTo(-32, -24, -14, -28, 0, -22); g.bezierCurveTo(14, -28, 32, -24, 30, -8);
-    g.bezierCurveTo(44, 2, 44, 30, 22, 36); g.bezierCurveTo(10, 40, -10, 40, -22, 36); g.bezierCurveTo(-44, 30, -44, 2, -30, -8); g.closePath();
-    const fg = g.createLinearGradient(0, -26, 0, 40);
-    fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.75, '#fff4ea'); fg.addColorStop(1, '#ecd0c2');
-    g.fillStyle = fg; g.fill(); g.stroke();
-    // 微笑嘴巴與可愛虎牙
-    g.fillStyle = '#730a16';
-    g.beginPath(); g.moveTo(-20, 18); g.quadraticCurveTo(0, 26, 20, 18); g.quadraticCurveTo(14, 34, 0, 34); g.quadraticCurveTo(-14, 34, -20, 18); g.closePath(); g.fill(); line(2.1); g.stroke();
-    g.fillStyle = '#ff7d8e'; g.beginPath(); g.ellipse(2, 30, 8, 3.6, 0, 0, TAU); g.fill();
-    g.fillStyle = WHITE;
-    for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * 14, 19.5); g.lineTo(sx * 10, 19.8); g.lineTo(sx * 12, 26); g.closePath(); g.fill(); line(1.2); g.stroke(); }
-    g.fillStyle = INK; for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * 9, 8, 3, 4, sx * 0.4, 0, TAU); g.fill(); }
-    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.ellipse(-14, 2, 6.5, 3, -0.4, 0, TAU); g.fill();
-    // 腮紅
-    g.fillStyle = 'rgba(255,110,120,0.28)';
-    g.beginPath(); g.ellipse(-24, 10, 6.5, 4, 0, 0, TAU); g.fill();
-    g.beginPath(); g.ellipse(24, 10, 6.5, 4, 0, 0, TAU); g.fill();
+    g.moveTo(-20, -4);
+    g.bezierCurveTo(-21, -24, 21, -24, 20, -4);
+    g.bezierCurveTo(20, 12, 10, 20.5, 0, 21.5);
+    g.bezierCurveTo(-10, 20.5, -20, 12, -20, -4);
+    g.closePath(); g.fill(); g.stroke();
+
+    // 粉嫩腮紅
+    g.fillStyle = 'rgba(255,108,136,0.38)';
+    g.beginPath(); g.ellipse(-12.5, 6.5, 5.0, 2.8, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(12.5, 6.5, 5.0, 2.8, 0, 0, TAU); g.fill();
+
     // 閃亮大眼
     for (const sx of [-1, 1]) {
-      const ex = sx * 13, ey = -10;
-      line(2.2); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(ex, ey, 11, 13, 0, 0, TAU); g.fill(); g.stroke();
-      const ig = g.createRadialGradient(ex + sx * 1, ey - 3, 1, ex + sx * 1, ey + 1, 9);
-      ig.addColorStop(0, '#aee0ff'); ig.addColorStop(0.55, BLUE); ig.addColorStop(1, '#123e88');
-      g.fillStyle = ig; g.beginPath(); g.ellipse(ex + sx * 1.5, ey + 1, 7.6, 9.2, 0, 0, TAU); g.fill();
-      g.fillStyle = '#071430'; g.beginPath(); g.ellipse(ex + sx * 1.5, ey + 1.5, 4, 5.4, 0, 0, TAU); g.fill();
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(ex - 2, ey - 4, 3.2, 0, TAU); g.fill();
-      g.beginPath(); g.arc(ex + 3, ey + 4, 1.5, 0, TAU); g.fill();
+      const ex = sx * 8.4, ey = 0.5;
+      const winkThis = (opt.wink && sx === 1 && Math.sin(t * 1.4 + ph) > 0.35) || joy;
+      if (winkThis) {
+        g.strokeStyle = INK; g.lineWidth = 2.4; g.lineCap = 'round';
+        g.beginPath(); g.arc(ex, ey + 2.5, 5.4, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      } else {
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.ellipse(ex, ey, 5.9, 6.8, 0, 0, TAU); g.fill();
+        const ig = g.createRadialGradient(ex, ey - 1.5, 0.8, ex, ey + 1, 5.6);
+        ig.addColorStop(0, opt.eyeHi || '#d4865a');
+        ig.addColorStop(0.55, opt.eye || '#5e2c22');
+        ig.addColorStop(1, '#261014');
+        g.fillStyle = ig;
+        g.beginPath(); g.ellipse(ex, ey + 0.6, 4.5, 5.5, 0, 0, TAU); g.fill();
+        g.fillStyle = '#14080c'; g.beginPath(); g.arc(ex, ey + 1, 2.2, 0, TAU); g.fill();
+        g.fillStyle = '#ffffff';
+        g.beginPath(); g.arc(ex - 1.7, ey - 2.2, 1.9, 0, TAU); g.fill();
+        g.beginPath(); g.arc(ex + 1.9, ey + 2.3, 0.95, 0, TAU); g.fill();
+        g.strokeStyle = INK; g.lineWidth = 2.3; g.lineCap = 'round';
+        g.beginPath(); g.arc(ex, ey + 0.8, 6.0, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+      }
     }
-    // 金色鹿角（金屬光澤）
-    for (const sx of [-1, 1]) {
-      g.save(); g.scale(sx, 1); line(2.2);
-      const hg = g.createLinearGradient(24, -34, 52, -64);
-      hg.addColorStop(0, GOLD_D); hg.addColorStop(0.45, GOLD); hg.addColorStop(1, '#fff3b0');
-      g.fillStyle = hg;
-      g.beginPath(); g.moveTo(24, -34); g.quadraticCurveTo(38, -48, 40, -66); g.lineTo(46, -64); g.quadraticCurveTo(46, -52, 42, -44);
-      g.lineTo(54, -52); g.lineTo(56, -46); g.quadraticCurveTo(44, -36, 32, -28); g.closePath(); g.fill(); g.stroke();
+
+    // 燦爛開口微笑
+    g.fillStyle = '#d43652'; line(1.5);
+    g.beginPath();
+    g.moveTo(-5.6, 10.5);
+    g.quadraticCurveTo(0, 12.2, 5.6, 10.5);
+    g.quadraticCurveTo(4.2, 16.8 + (joy ? 1.5 : 0), 0, 16.8 + (joy ? 1.5 : 0));
+    g.quadraticCurveTo(-4.2, 16.8 + (joy ? 1.5 : 0), -5.6, 10.5);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#ff92a4'; g.beginPath(); g.ellipse(0, 15, 2.9, 1.5, 0, 0, TAU); g.fill();
+
+    // ---- 7. 層次瀏海、側鬢與天使光環高光
+    const topH = g.createLinearGradient(0, -28, 0, 8);
+    topH.addColorStop(0, hairHi); topH.addColorStop(0.6, hair); topH.addColorStop(1, hairDark);
+    g.fillStyle = topH; line(1.9);
+    g.beginPath();
+    g.moveTo(-22, -2);
+    g.bezierCurveTo(-24, -29, 24, -29, 22, -2);
+    g.lineTo(19, 10);
+    g.quadraticCurveTo(15, 2, 15, -7);
+    g.lineTo(10, -2); g.lineTo(6, -9); g.lineTo(1, -1);
+    g.lineTo(-4, -9); g.lineTo(-9, -2); g.lineTo(-15, -8);
+    g.quadraticCurveTo(-15, 2, -19, 10);
+    g.closePath(); g.fill(); g.stroke();
+
+    g.strokeStyle = 'rgba(255,246,232,0.48)'; g.lineWidth = 2.6; g.lineCap = 'round';
+    g.beginPath(); g.arc(0, -4, 15.5, Math.PI * 1.18, Math.PI * 1.44); g.stroke();
+    g.beginPath(); g.arc(0, -4, 15.5, Math.PI * 1.56, Math.PI * 1.82); g.stroke();
+
+    g.fillStyle = GOLD; line(1.2);
+    g.beginPath(); g.roundRect(10, -14, 7, 3, 1.5); g.fill(); g.stroke();
+
+    g.restore();
+    g.restore();
+  }
+
+  // 全新精繪紅龍吉祥物（職棒動漫立體賽璐璐風：生動表情、金角金鬃、細條紋球衣 #85、揮舞應援棒與小龍旗）
+  function stadiumMascot(g, x, foot, s, t, cheer) {
+    t = t || 0; cheer = cheer == null ? 1 : cheer;
+    const RED = '#e21d32', RED_D = '#8b0a1a', RED_L = '#ff5a62', INK = '#26080f';
+    const GOLD = '#ffd340', GOLD_D = '#be760a', WHITE = '#fffbf6', CREAM = '#fff2e4', BLUE = '#2694ff';
+    const line = (w) => { g.strokeStyle = INK; g.lineWidth = w || 2.3; g.lineJoin = 'round'; g.lineCap = 'round'; };
+    const rg = (x0, y0, r, c0, c1) => {
+      const q = g.createRadialGradient(x0 - r * 0.34, y0 - r * 0.4, r * 0.08, x0, y0, r);
+      q.addColorStop(0, c0); q.addColorStop(1, c1); return q;
+    };
+
+    const bob = Math.abs(Math.sin(t * 4.2)) * (3.5 + cheer * 3.8);
+    const tilt = Math.sin(t * 2.1) * 0.055;
+    const happyEyes = cheer > 0.92;
+
+    g.save(); g.translate(x, foot); g.scale(s, s);
+
+    // 腳底舞台投影
+    g.fillStyle = 'rgba(20,6,12,0.38)';
+    g.beginPath(); g.ellipse(0, 2, 36 - bob * 0.4, 8.5, 0, 0, TAU); g.fill();
+    g.translate(0, -bob); g.rotate(tilt);
+
+    // ---- 1. 流線紅龍尾＋金色背棘與火焰尾簇
+    g.save(); line(2.2);
+    const tailWag = Math.sin(t * 4.4) * 6.5;
+    const tg = g.createLinearGradient(14, -50, 58, -90);
+    tg.addColorStop(0, RED_D); tg.addColorStop(0.55, RED); tg.addColorStop(1, RED_L);
+    g.fillStyle = tg;
+    g.beginPath();
+    g.moveTo(14, -46);
+    g.bezierCurveTo(44, -42, 60, -62, 54 + tailWag, -88);
+    g.bezierCurveTo(45 + tailWag * 0.5, -74, 34, -64, 15, -66);
+    g.closePath(); g.fill(); g.stroke();
+    // 尾巴金色背棘
+    g.fillStyle = GOLD;
+    for (const [tx, ty, a] of [[34, -60, -0.5], [44 + tailWag * 0.35, -71, -0.85]]) {
+      g.save(); g.translate(tx, ty); g.rotate(a);
+      g.beginPath(); g.moveTo(-4, 0); g.lineTo(0, -8); g.lineTo(4, 0); g.closePath(); g.fill(); g.stroke();
       g.restore();
     }
-    // 紅色棒球帽＋W 帽徽
-    line(2.6); g.fillStyle = rg(0, -38, 38, RED_L, RED_D);
-    g.beginPath(); g.moveTo(-34, -22); g.bezierCurveTo(-36, -58, 36, -58, 34, -22); g.quadraticCurveTo(0, -30, -34, -22); g.closePath(); g.fill(); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.ellipse(-12, -42, 9, 4, -0.35, 0, TAU); g.fill();
-    g.fillStyle = RED_D; line(2.2); g.beginPath(); g.ellipse(0, -50, 4.2, 2.2, 0, 0, TAU); g.fill(); g.stroke();
-    g.fillStyle = RED; g.beginPath(); g.moveTo(-30, -24); g.quadraticCurveTo(0, -34, 30, -24); g.quadraticCurveTo(0, -18, -30, -24); g.closePath(); g.fill(); line(2.2); g.stroke();
-    g.save(); g.translate(0, -39); g.lineJoin = 'miter';
-    g.strokeStyle = INK; g.lineWidth = 6.5; g.beginPath(); g.moveTo(-10, -6); g.lineTo(-5, 7); g.lineTo(0, -2); g.lineTo(5, 7); g.lineTo(10, -6); g.stroke();
-    g.strokeStyle = '#fff'; g.lineWidth = 3.6; g.stroke();
+    // 燃燒金焰尾簇
+    const fg0 = g.createLinearGradient(46 + tailWag, -84, 68 + tailWag, -106);
+    fg0.addColorStop(0, '#ff8618'); fg0.addColorStop(0.55, GOLD); fg0.addColorStop(1, '#fff8c4');
+    g.fillStyle = fg0;
+    g.beginPath();
+    g.moveTo(50 + tailWag, -82);
+    g.quadraticCurveTo(56 + tailWag, -104, 65 + tailWag, -105);
+    g.quadraticCurveTo(60 + tailWag, -92, 69 + tailWag, -91);
+    g.quadraticCurveTo(58 + tailWag, -82, 64 + tailWag, -76);
+    g.quadraticCurveTo(52 + tailWag, -76, 48 + tailWag, -78);
+    g.closePath(); g.fill(); g.stroke();
     g.restore();
+
+    // ---- 2. 雙腿棒球褲與高筒紅白金釘鞋
+    for (const sx of [-1, 1]) {
+      const lx = sx * 14;
+      line(2.2); g.fillStyle = WHITE;
+      g.beginPath(); g.roundRect(lx - 9.5, -42, 19, 28, 7); g.fill(); g.stroke();
+      g.strokeStyle = RED; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(lx + sx * 7.5, -40); g.lineTo(lx + sx * 7.5, -16); g.stroke();
+      // 球鞋
+      line(2.3); g.fillStyle = rg(lx + sx * 2, -8, 17, RED_L, RED_D);
+      g.beginPath(); g.ellipse(lx + sx * 2, -7.5, 15.5, 8.6, 0, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = WHITE; g.beginPath(); g.ellipse(lx + sx * 3, -3.2, 11.5, 2.9, 0, 0, TAU); g.fill();
+      g.fillStyle = GOLD; g.beginPath(); g.roundRect(lx - 3, -12.5, 8, 3.2, 1.5); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.42)'; g.beginPath(); g.ellipse(lx, -11.5, 5.5, 2.1, -0.2, 0, TAU); g.fill();
+    }
+
+    // ---- 3. 英雄比例細條紋棒球衣（紅肩插肩袖、金領線、斜飄帶與 #85）
+    g.save(); line(2.4);
+    g.beginPath();
+    g.moveTo(-25, -88); g.quadraticCurveTo(-32, -60, -24, -36);
+    g.quadraticCurveTo(0, -30, 24, -36); g.quadraticCurveTo(32, -60, 25, -88);
+    g.quadraticCurveTo(0, -96, -25, -88); g.closePath();
+    g.fillStyle = WHITE; g.fill();
+    g.save(); g.clip();
+    // 細紅直條紋
+    g.strokeStyle = 'rgba(218,30,48,0.38)'; g.lineWidth = 1.15;
+    for (let k = -30; k <= 30; k += 5.8) { g.beginPath(); g.moveTo(k, -98); g.lineTo(k, -28); g.stroke(); }
+    // 插肩紅肩片
+    g.fillStyle = RED;
+    g.beginPath(); g.ellipse(-26, -86, 15, 12, 0.35, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(26, -86, 15, 12, -0.35, 0, TAU); g.fill();
+    // 立體陰影
+    const sh = g.createLinearGradient(-32, 0, 32, 0);
+    sh.addColorStop(0, 'rgba(80,25,45,0.28)'); sh.addColorStop(0.32, 'rgba(255,255,255,0.12)');
+    sh.addColorStop(0.68, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(80,25,45,0.32)');
+    g.fillStyle = sh; g.fillRect(-34, -98, 68, 72);
+    // 胸前金邊紅飄帶＋背號 85
+    g.fillStyle = RED;
+    g.beginPath(); g.moveTo(-22, -61); g.quadraticCurveTo(-2, -67, 22, -81); g.lineTo(22, -73); g.quadraticCurveTo(0, -58, -22, -55); g.closePath(); g.fill();
+    g.strokeStyle = GOLD; g.lineWidth = 1.4; g.stroke();
+    g.fillStyle = RED_D; g.font = '900 13.5px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('85', 0, -45);
+    // 深紅皮帶與金扣
+    g.fillStyle = RED_D; g.fillRect(-34, -43, 68, 5.8);
+    g.fillStyle = GOLD; g.beginPath(); g.roundRect(-6, -44, 12, 7.6, 2); g.fill();
+    g.fillStyle = RED_D; g.fillRect(-2.5, -42, 5, 3.6);
+    g.restore();
+    line(2.4); g.stroke();
+    // V 領紅金飾線
+    g.fillStyle = RED_D; g.beginPath(); g.moveTo(-9, -90); g.lineTo(0, -78); g.lineTo(9, -90); g.closePath(); g.fill();
+    g.strokeStyle = GOLD; g.lineWidth = 2.6;
+    g.beginPath(); g.moveTo(-10, -90); g.lineTo(0, -77); g.lineTo(10, -90); g.stroke();
+    g.restore();
+
+    // ---- 4. 雙臂（左手熱血揮旗／右手高舉應援棒）
+    const arm = (sx, ang, prop) => {
+      g.save(); g.translate(sx * 24, -84); g.rotate(ang);
+      line(2.2);
+      g.fillStyle = rg(0, 6, 11, RED_L, RED_D); g.beginPath(); g.roundRect(-7.5, -3, 15, 16, 6); g.fill(); g.stroke();
+      g.fillStyle = GOLD; g.fillRect(-7, 10, 14, 2.5);
+      g.fillStyle = rg(0, 20, 11, RED_L, RED_D); g.beginPath(); g.roundRect(-5.8, 12, 11.6, 15, 5.5); g.fill(); g.stroke();
+      if (prop === 'bat') {
+        g.save(); g.translate(0, 34); g.rotate(0.22);
+        const sg = g.createLinearGradient(-5.5, 0, 5.5, 0);
+        sg.addColorStop(0, '#ff9c9c'); sg.addColorStop(0.5, '#ff263c'); sg.addColorStop(1, '#980b1c');
+        g.fillStyle = sg; line(1.9);
+        g.beginPath(); g.roundRect(-5, -2, 10, 35, 5); g.fill(); g.stroke();
+        g.fillStyle = GOLD; g.fillRect(-4.5, 9, 9, 5.5); g.fillRect(-4.5, 22, 9, 3.2);
+        // 棒頂發光星芒
+        g.fillStyle = '#fff5b8'; g.beginPath(); g.arc(0, 33, 3.2, 0, TAU); g.fill();
+        g.restore();
+      } else if (prop === 'flag') {
+        g.save(); g.translate(0, 33); g.rotate(-0.3);
+        g.strokeStyle = '#fff2d8'; g.lineWidth = 2.8;
+        g.beginPath(); g.moveTo(0, -4); g.lineTo(0, 38); g.stroke();
+        const wv = Math.sin(t * 9) * 3.5;
+        g.fillStyle = RED; line(1.5);
+        g.beginPath();
+        g.moveTo(0, 38); g.quadraticCurveTo(-14, 34 + wv, -28, 28 - wv);
+        g.quadraticCurveTo(-14, 22 + wv, 0, 17); g.closePath(); g.fill(); g.stroke();
+        g.fillStyle = GOLD; g.beginPath(); g.arc(-11, 28 + wv * 0.3, 3.8, 0, TAU); g.fill();
+        g.restore();
+      }
+      // 紅龍爪手掌
+      g.fillStyle = rg(0, 31, 9.5, RED_L, RED_D); line(2.1);
+      g.beginPath(); g.arc(0, 31, 8.8, 0, TAU); g.fill(); g.stroke();
+      g.fillStyle = WHITE;
+      for (const a of [-0.72, 0, 0.72]) {
+        g.beginPath(); g.ellipse(Math.sin(a) * 8.2, 31 + Math.cos(a) * 8.2, 2.1, 3.4, -a, 0, TAU); g.fill(); g.stroke();
+      }
+      g.restore();
+    };
+    arm(-1, 2.15 + Math.sin(t * 4.8) * (0.24 + cheer * 0.16), 'flag');
+    arm(1, -0.5 - cheer * (1.58 + Math.sin(t * 6.5) * 0.24), 'bat');
+
+    // ---- 5. 精修立體龍首
+    g.save(); g.translate(0, -124); g.rotate(Math.sin(t * 2.4) * 0.055);
+    // 兩側燃燒金色龍鬃（更有流線張力）
+    for (const sx of [-1, 1]) {
+      const mg = g.createLinearGradient(sx * 28, -18, sx * 58, 18);
+      mg.addColorStop(0, '#ff9818'); mg.addColorStop(0.5, GOLD); mg.addColorStop(1, '#fff4b0');
+      g.fillStyle = mg; line(2.1);
+      g.beginPath();
+      g.moveTo(sx * 28, -16);
+      g.quadraticCurveTo(sx * 45, -24, sx * 52, -16);
+      g.lineTo(sx * 41, -7);
+      g.quadraticCurveTo(sx * 56, -8, sx * 59, 1);
+      g.lineTo(sx * 44, 7);
+      g.quadraticCurveTo(sx * 54, 15, sx * 51, 20);
+      g.lineTo(sx * 32, 16);
+      g.closePath(); g.fill(); g.stroke();
+    }
+
+    // 頭部主輪廓（紅龍額頭＋圓潤雙頰）
+    line(2.5); g.fillStyle = rg(0, -8, 46, RED_L, RED_D);
+    g.beginPath(); g.ellipse(0, -4, 39, 34, 0, 0, TAU); g.fill(); g.stroke();
+
+    // 白奶油色立體吻部與眼周臉頰（自然流暢弧線）
+    const fg = g.createLinearGradient(0, -24, 0, 38);
+    fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.7, CREAM); fg.addColorStop(1, '#e8c8ba');
+    g.fillStyle = fg; line(2.3);
+    g.beginPath();
+    g.moveTo(-29, -8);
+    g.bezierCurveTo(-30, -24, -12, -26, 0, -20);
+    g.bezierCurveTo(12, -26, 30, -24, 29, -8);
+    g.bezierCurveTo(43, 0, 42, 28, 22, 34);
+    g.bezierCurveTo(10, 38, -10, 38, -22, 34);
+    g.bezierCurveTo(-42, 28, -43, 0, -29, -8);
+    g.closePath(); g.fill(); g.stroke();
+
+    // 開朗大笑嘴巴＋可愛小虎牙
+    g.fillStyle = '#6e0816'; line(2.1);
+    g.beginPath();
+    g.moveTo(-21, 15);
+    g.quadraticCurveTo(0, 23, 21, 15);
+    g.quadraticCurveTo(15, 33, 0, 33);
+    g.quadraticCurveTo(-15, 33, -21, 15);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#ff7c8f'; g.beginPath(); g.ellipse(0, 28.5, 9, 4, 0, 0, TAU); g.fill();
+    g.fillStyle = WHITE;
+    for (const sx of [-1, 1]) {
+      g.beginPath(); g.moveTo(sx * 14.5, 17); g.lineTo(sx * 10, 17.6); g.lineTo(sx * 12.2, 24.5); g.closePath(); g.fill(); line(1.3); g.stroke();
+    }
+    // 鼻孔與鼻樑高光
+    g.fillStyle = INK;
+    for (const sx of [-1, 1]) { g.beginPath(); g.ellipse(sx * 8.5, 7, 2.8, 3.8, sx * 0.35, 0, TAU); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.beginPath(); g.ellipse(-13, 1.5, 6.2, 2.8, -0.35, 0, TAU); g.fill();
+    // 可愛腮紅
+    g.fillStyle = 'rgba(255,105,120,0.34)';
+    g.beginPath(); g.ellipse(-25, 11, 6.8, 4.2, 0, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(25, 11, 6.8, 4.2, 0, 0, TAU); g.fill();
+
+    // 閃亮大眼（高興加油時切換成 ^ ^ 笑眼！）
+    for (const sx of [-1, 1]) {
+      const ex = sx * 13.5, ey = -10.5;
+      if (happyEyes) {
+        g.strokeStyle = INK; g.lineWidth = 3.6; g.lineCap = 'round';
+        g.beginPath(); g.arc(ex, ey + 3, 9.5, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
+      } else {
+        line(2.2); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(ex, ey, 10.8, 12.6, 0, 0, TAU); g.fill(); g.stroke();
+        const ig = g.createRadialGradient(ex + sx * 1, ey - 3, 1, ex + sx * 1, ey + 1, 9.2);
+        ig.addColorStop(0, '#b8ecff'); ig.addColorStop(0.5, BLUE); ig.addColorStop(1, '#103c86');
+        g.fillStyle = ig; g.beginPath(); g.ellipse(ex + sx * 1.4, ey + 1, 7.6, 9.4, 0, 0, TAU); g.fill();
+        g.fillStyle = '#071430'; g.beginPath(); g.ellipse(ex + sx * 1.4, ey + 1.4, 3.9, 5.2, 0, 0, TAU); g.fill();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(ex - 2.2, ey - 4.2, 3.4, 0, TAU); g.fill();
+        g.beginPath(); g.arc(ex + 3.1, ey + 4.2, 1.5, 0, TAU); g.fill();
+      }
+      // 精神濃眉
+      g.strokeStyle = RED_D; g.lineWidth = 3.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(ex - sx * 8, ey - 14.5); g.quadraticCurveTo(ex, ey - 18.5, ex + sx * 8.5, ey - 13); g.stroke();
+    }
+
+    // 霸氣雕塑金色龍角
+    for (const sx of [-1, 1]) {
+      g.save(); g.scale(sx, 1); line(2.2);
+      const hg = g.createLinearGradient(22, -32, 56, -68);
+      hg.addColorStop(0, GOLD_D); hg.addColorStop(0.42, GOLD); hg.addColorStop(1, '#fff6be');
+      g.fillStyle = hg;
+      g.beginPath();
+      g.moveTo(23, -34); g.quadraticCurveTo(38, -48, 39, -68);
+      g.lineTo(46, -66); g.quadraticCurveTo(46, -52, 42, -45);
+      g.lineTo(55, -53); g.lineTo(57, -46);
+      g.quadraticCurveTo(44, -35, 31, -27);
+      g.closePath(); g.fill(); g.stroke();
+      g.restore();
+    }
+
+    // 立體職棒紅帽＋金色 W 徽章
+    line(2.5); g.fillStyle = rg(0, -40, 38, RED_L, RED_D);
+    g.beginPath(); g.moveTo(-34, -22); g.bezierCurveTo(-36, -60, 36, -60, 34, -22); g.quadraticCurveTo(0, -30, -34, -22); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.24)'; g.beginPath(); g.ellipse(-12, -43, 9.5, 4.2, -0.35, 0, TAU); g.fill();
+    g.fillStyle = GOLD; line(2.0); g.beginPath(); g.ellipse(0, -52, 4.4, 2.4, 0, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = RED; g.beginPath(); g.moveTo(-31, -24); g.quadraticCurveTo(0, -35, 31, -24); g.quadraticCurveTo(0, -17, -31, -24); g.closePath(); g.fill(); line(2.2); g.stroke();
+    g.save(); g.translate(0, -40); g.lineJoin = 'miter';
+    g.strokeStyle = INK; g.lineWidth = 6.8; g.beginPath(); g.moveTo(-10, -6); g.lineTo(-5, 7); g.lineTo(0, -2); g.lineTo(5, 7); g.lineTo(10, -6); g.stroke();
+    g.strokeStyle = '#fff'; g.lineWidth = 3.8; g.stroke();
+    g.restore();
+
     g.restore();
     g.restore();
   }
@@ -4773,9 +5146,9 @@
     const rgba = (a, al) => `rgba(${a[0]},${a[1]},${a[2]},${al})`;
     const C = { red: '#e02438', dred: '#8f1022', gold: '#ffd257', navy: '#17224a', clay: '#b94832', grass1: '#3ea44b', grass2: '#2d823b' };
     const skyAt = (k) => {
-      const D = [[32, 118, 212], [96, 178, 240], [218, 238, 252]];
-      const U = [[44, 42, 112], [228, 102, 92], [255, 196, 118]];
-      const N = [[4, 8, 28], [14, 24, 68], [46, 36, 78]];
+      const D = [[30, 114, 210], [92, 174, 238], [218, 236, 252]];
+      const U = [[40, 38, 108], [226, 98, 92], [255, 192, 114]];
+      const N = [[4, 8, 28], [13, 22, 66], [44, 34, 78]];
       const [A, B, t] = k < 0.5 ? [D, U, k / 0.5] : [U, N, (k - 0.5) / 0.5];
       return A.map((c, i) => mixc(c, B[i], t));
     };
@@ -4783,8 +5156,8 @@
     const wide = W > H * 0.9;
     const standTop = H * 0.48;
     const midDeckY = H * 0.61;
-    const wallTop = H * 0.725;
-    const fieldY = H * 0.775;
+    const wallTop = H * 0.728;
+    const fieldY = H * 0.778;
 
     // ---------- 1. 戲劇性天空（白天晴空 → 黃金晚霞 → 星夜巨蛋）----------
     const sk = skyAt(NIGHT);
@@ -4792,7 +5165,6 @@
     sky.addColorStop(0, rgbs(sk[0])); sky.addColorStop(0.55, rgbs(sk[1])); sky.addColorStop(1, rgbs(sk[2]));
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
 
-    // 黃昏落日餘暉 / 白天溫暖日光
     const dusk = clamp01(1 - Math.abs(NIGHT - 0.5) / 0.36);
     if (dusk > 0.02) {
       glow(g, W * 0.5, standTop + 10, W * 0.78, '255,148,74', 0.42 * dusk);
@@ -4801,7 +5173,6 @@
       glow(g, W * 0.22, H * 0.14, W * 0.45, '255,250,230', 0.28 * (1 - NIGHT / 0.3));
     }
 
-    // 夜晚星空與新月
     if (NIGHT > 0.52) {
       const a = clamp01((NIGHT - 0.52) / 0.35);
       for (let i = 0; i < 140; i++) {
@@ -4817,14 +5188,14 @@
       g.restore();
     }
 
-    // 體積感繪畫雲朵（隨日夜染色）
+    // 體積雲海
     const cloudTop = NIGHT < 0.5
-      ? rgba(mixc([255, 255, 255], [255, 218, 178], NIGHT / 0.5), 0.92)
-      : rgba(mixc([255, 218, 178], [72, 84, 134], (NIGHT - 0.5) / 0.5), 0.58);
+      ? rgba(mixc([255, 255, 255], [255, 218, 178], NIGHT / 0.5), 0.9)
+      : rgba(mixc([255, 218, 178], [72, 84, 134], (NIGHT - 0.5) / 0.5), 0.55);
     const cloudBot = NIGHT < 0.5
-      ? rgba(mixc([168, 204, 236], [192, 98, 118], NIGHT / 0.5), 0.78)
-      : rgba(mixc([192, 98, 118], [26, 32, 66], (NIGHT - 0.5) / 0.5), 0.6);
-    const cloudRim = NIGHT < 0.7 ? `rgba(255,228,175,${0.25 + dusk * 0.35})` : null;
+      ? rgba(mixc([168, 204, 236], [192, 98, 118], NIGHT / 0.5), 0.76)
+      : rgba(mixc([192, 98, 118], [26, 32, 66], (NIGHT - 0.5) / 0.5), 0.58);
+    const cloudRim = NIGHT < 0.7 ? `rgba(255,228,175,${0.22 + dusk * 0.32})` : null;
     for (const [cx, cy, cw, ch] of [
       [W * 0.14, H * 0.15, W * 0.24, 34], [W * 0.86, H * 0.13, W * 0.26, 36],
       [W * 0.24, H * 0.33, W * 0.22, 26], [W * 0.78, H * 0.31, W * 0.24, 28],
@@ -4833,7 +5204,23 @@
       puffCloud(g, cx, cy, cw, ch, cloudTop, cloudBot, cloudRim, 11);
     }
 
-    // ---------- 2. 遠景現代球場鋼構屋頂（左右對稱弧形懸臂頂棚）----------
+    // 遠景城市天際線剪影（球場外圍的臺北夜色層次）
+    g.fillStyle = NIGHT > 0.5 ? 'rgba(14,20,44,0.72)' : 'rgba(56,64,96,0.34)';
+    for (let x = 0; x < W; x += sr(22, 44)) {
+      const bw = sr(18, 36), bh = sr(26, 78);
+      g.fillRect(x, standTop + 26 - bh, bw, bh + 20);
+      if (NIGHT > 0.35) {
+        g.fillStyle = `rgba(255,224,155,${0.25 * clamp01((NIGHT - 0.35) / 0.45)})`;
+        for (let wy = standTop + 20 - bh + 8; wy < standTop + 16; wy += 9) {
+          for (let wx = x + 4; wx < x + bw - 5; wx += 7) {
+            if (rnd() < 0.48) g.fillRect(wx, wy, 3, 4);
+          }
+        }
+        g.fillStyle = NIGHT > 0.5 ? 'rgba(14,20,44,0.72)' : 'rgba(56,64,96,0.34)';
+      }
+    }
+
+    // ---------- 2. 現代球場懸臂鋼構屋頂與大螢幕燈翼 ----------
     const archDark = NIGHT > 0.5 ? '#121830' : '#2a3754';
     const archLight = NIGHT > 0.5 ? '#2c3a66' : '#6c7ea2';
     const canopy = (side) => {
@@ -4842,7 +5229,6 @@
       const tipX = side ? W * 0.66 : W * 0.34;
       const roofY = H * 0.24;
       const edgeY = H * 0.35;
-      // 頂棚主弧線（金屬反光漸層）
       const gr = g.createLinearGradient(x0, roofY, tipX, edgeY);
       gr.addColorStop(0, archDark); gr.addColorStop(0.55, archLight); gr.addColorStop(1, '#dce6f8');
       g.fillStyle = gr;
@@ -4852,7 +5238,6 @@
       g.lineTo(tipX - s * 10, edgeY + 12);
       g.quadraticCurveTo(x0 + s * W * 0.18, roofY + 34, x0, roofY + 36);
       g.closePath(); g.fill();
-      // 鋼骨桁架細節
       g.strokeStyle = NIGHT > 0.5 ? 'rgba(130,170,240,0.28)' : 'rgba(255,255,255,0.42)';
       g.lineWidth = 1.6;
       for (let i = 1; i <= 7; i++) {
@@ -4861,13 +5246,29 @@
         const py = roofY + (edgeY - roofY) * u * u;
         g.beginPath(); g.moveTo(px, py); g.lineTo(px - s * 12, py + 24 * (1 - u * 0.45)); g.stroke();
       }
-      // 紅金主場旗幟飾帶
       g.strokeStyle = C.red; g.lineWidth = 3.2;
       g.beginPath(); g.moveTo(x0, roofY + 32); g.quadraticCurveTo(x0 + s * W * 0.18, roofY + 30, tipX - s * 10, edgeY + 11); g.stroke();
+
+      // 屋頂下方發光記分板燈翼（寬螢幕兩翼清楚呈現）
+      if (wide) {
+        const bx = side ? W * 0.81 : W * 0.19;
+        const by = H * 0.4;
+        const bw = 112, bh = 38;
+        g.fillStyle = '#121424';
+        g.beginPath(); g.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 5); g.fill();
+        g.strokeStyle = C.red; g.lineWidth = 2; g.stroke();
+        const scg = g.createLinearGradient(bx - bw / 2, by - bh / 2, bx + bw / 2, by + bh / 2);
+        scg.addColorStop(0, '#2a0d1a'); scg.addColorStop(0.5, '#681426'); scg.addColorStop(1, '#260b18');
+        g.fillStyle = scg; g.fillRect(bx - bw / 2 + 4, by - bh / 2 + 4, bw - 8, bh - 8);
+        g.fillStyle = C.gold; g.font = '800 11px system-ui, sans-serif'; g.textAlign = 'center';
+        g.fillText(side ? 'DRAGONS' : 'HOME RUN', bx, by - 3);
+        g.fillStyle = '#fff'; g.font = '700 9px system-ui, sans-serif';
+        g.fillText(side ? 'GO! GO! GO!' : 'TAIPEI DOME', bx, by + 11);
+      }
     };
     canopy(0); canopy(1);
 
-    // ---------- 3. 現代高聳燈塔（左右四座，細緻桁架與燈陣）----------
+    // ---------- 3. 四座高聳燈塔 ----------
     const towers = [
       [W * 0.08, H * 0.14, standTop + 30, 56],
       [W * 0.92, H * 0.14, standTop + 30, 56],
@@ -4875,7 +5276,6 @@
       [W * 0.77, H * 0.32, standTop + 40, 40],
     ];
     for (const [tx, ty, by, bw] of towers) {
-      // 雙柱鋼構燈塔
       g.strokeStyle = NIGHT > 0.5 ? '#2b3656' : '#6e7c98';
       g.lineWidth = 3.2;
       g.beginPath(); g.moveTo(tx - 5, by); g.lineTo(tx - 2.5, ty); g.moveTo(tx + 5, by); g.lineTo(tx + 2.5, ty); g.stroke();
@@ -4883,13 +5283,11 @@
       for (let yy = ty + 14; yy < by; yy += 18) {
         g.beginPath(); g.moveTo(tx - 4, yy); g.lineTo(tx + 4, yy + 10); g.moveTo(tx + 4, yy); g.lineTo(tx - 4, yy + 10); g.stroke();
       }
-      // 燈盤外框
       const bh = bw * 0.48;
       g.fillStyle = '#1e263b';
       g.beginPath(); g.roundRect(tx - bw / 2, ty - bh, bw, bh, 4); g.fill();
       g.strokeStyle = '#9aa8c4'; g.lineWidth = 1.4; g.stroke();
-      // 燈泡矩陣
-      const lit = clamp01((NIGHT - 0.3) / 0.45);
+      const lit = clamp01((NIGHT - 0.25) / 0.45);
       for (let i = 0; i < 6; i++) {
         for (let j = 0; j < 3; j++) {
           const lx = tx - bw / 2 + (i + 0.5) * bw / 6;
@@ -4900,9 +5298,8 @@
       }
     }
 
-    // ---------- 4. 雙層弧形大看台（景深層次 + 建築柱廊 + LED 環形燈幕）----------
+    // ---------- 4. 雙層弧形大看台與紅海觀眾 ----------
     const deckCurve = (x, baseY, sag) => baseY - Math.sin((x / W) * Math.PI) * sag;
-    // 上層看台背牆
     const upperGr = g.createLinearGradient(0, standTop - 20, 0, midDeckY);
     upperGr.addColorStop(0, NIGHT > 0.5 ? '#181a34' : '#3a3048');
     upperGr.addColorStop(1, NIGHT > 0.5 ? '#26182c' : '#582834');
@@ -4911,13 +5308,11 @@
     for (let x = 0; x <= W; x += 12) g.lineTo(x, deckCurve(x, standTop + 26, 26));
     g.lineTo(W, midDeckY + 20); g.closePath(); g.fill();
 
-    // 上層看台觀眾紅海（細膩景深點陣群眾）
     const drawCrowdLayer = (yStart, yEnd, sag, rows, scale) => {
       for (let r = 0; r < rows; r++) {
         const u = r / Math.max(1, rows - 1);
         const y0 = yStart + (yEnd - yStart) * u;
         const step = (10 + u * 6) * scale;
-        // 階梯座椅陰影帶
         g.fillStyle = `rgba(18,8,18,${0.26 + (1 - u) * 0.22})`;
         g.beginPath();
         for (let x = 0; x <= W; x += 16) {
@@ -4929,23 +5324,19 @@
           const yy = deckCurve(x, y0, sag * (1 - u * 0.35)) + sr(-1.5, 1.5);
           const sz = (5.5 + u * 3.8) * scale;
           const jersey = rnd() < 0.74 ? pick([C.red, '#ff3a48', '#c6182c']) : pick(['#fff6ee', '#ffd166', '#283868']);
-          // 身體
           g.fillStyle = jersey;
           g.beginPath(); g.roundRect(x - sz * 0.52, yy - sz * 0.55, sz * 1.04, sz * 0.95, 2.5); g.fill();
-          // 舉起的手臂（熱情歡呼）
           if (rnd() < 0.42) {
             g.strokeStyle = jersey; g.lineWidth = Math.max(1.2, sz * 0.22); g.lineCap = 'round';
             g.beginPath(); g.moveTo(x - sz * 0.45, yy - sz * 0.35); g.lineTo(x - sz * 0.82, yy - sz * 1.08);
             g.moveTo(x + sz * 0.45, yy - sz * 0.35); g.lineTo(x + sz * 0.82, yy - sz * 1.08); g.stroke();
           }
-          // 頭與帽子
           g.fillStyle = pick(['#f7cba8', '#eab18a', '#d7966e', '#ffe0c4']);
           g.beginPath(); g.arc(x, yy - sz * 0.88, sz * 0.42, 0, TAU); g.fill();
           if (rnd() < 0.55) {
             g.fillStyle = C.red;
             g.beginPath(); g.arc(x, yy - sz * 1.0, sz * 0.44, Math.PI, 0); g.fill();
           }
-          // 隨機小紅旗
           if (rnd() < 0.085) {
             const fh = sz * 2.1;
             g.strokeStyle = 'rgba(255,235,200,0.65)'; g.lineWidth = 1.1;
@@ -4958,7 +5349,7 @@
     };
     drawCrowdLayer(standTop + 26, midDeckY - 6, 22, 4, 0.86);
 
-    // 雙層看台間的發光 LED 環形燈帶（Fascia Ribbon Board）
+    // 環形 LED 燈帶
     const ledGr = g.createLinearGradient(0, 0, W, 0);
     ledGr.addColorStop(0, '#a80d22'); ledGr.addColorStop(0.25, '#ff2e44'); ledGr.addColorStop(0.5, '#ffbe3b');
     ledGr.addColorStop(0.75, '#ff2e44'); ledGr.addColorStop(1, '#a80d22');
@@ -4972,42 +5363,37 @@
     for (let x = 0; x <= W; x += 14) { const yy = deckCurve(x, midDeckY + 2.5, 16); x ? g.lineTo(x, yy) : g.moveTo(x, yy); }
     for (let x = W; x >= 0; x -= 14) g.lineTo(x, deckCurve(x, midDeckY + 12.5, 16));
     g.closePath(); g.fill();
-    // LED 動感斜紋飾條
     g.fillStyle = 'rgba(255,255,255,0.28)';
     for (let x = 10; x < W; x += 28) {
       const yy = deckCurve(x, midDeckY + 3, 16);
       g.beginPath(); g.moveTo(x, yy); g.lineTo(x + 8, yy); g.lineTo(x + 3, yy + 9); g.lineTo(x - 5, yy + 9); g.closePath(); g.fill();
     }
 
-    // 下層看台底色與觀眾席
     const lowGr = g.createLinearGradient(0, midDeckY + 12, 0, wallTop);
     lowGr.addColorStop(0, '#3a1420'); lowGr.addColorStop(1, '#240b14');
     g.fillStyle = lowGr;
     g.fillRect(0, midDeckY + 12, W, wallTop - midDeckY);
     drawCrowdLayer(midDeckY + 24, wallTop - 4, 11, 4, 1.08);
 
-    // ---------- 5. 外野全壘打牆（深酒紅軟墊牆＋金色頂線＋距離標記）----------
+    // ---------- 5. 外野全壘打牆 ----------
     const wallH = fieldY - wallTop;
     const wg = g.createLinearGradient(0, wallTop, 0, fieldY);
     wg.addColorStop(0, '#781020'); wg.addColorStop(0.5, '#540a16'); wg.addColorStop(1, '#32060e');
     g.fillStyle = wg; g.fillRect(0, wallTop, W, wallH);
     g.fillStyle = C.gold; g.fillRect(0, wallTop, W, 3.2);
-    // 牆面精緻廣告/主場圖騰板塊
     for (let x = 16; x < W - 20; x += 72) {
       g.fillStyle = (Math.floor(x / 72) % 2) ? 'rgba(255,255,255,0.08)' : 'rgba(255,210,90,0.12)';
       g.beginPath(); g.roundRect(x, wallTop + 7, 56, wallH - 13, 3); g.fill();
     }
-    // 距離標記（330 / 400 / 330）
     g.fillStyle = 'rgba(255,230,150,0.85)'; g.font = '800 11px system-ui, sans-serif'; g.textAlign = 'center';
     g.fillText('330', W * 0.12, wallTop + wallH * 0.62);
     g.fillText('400', W * 0.5, wallTop + wallH * 0.62);
     g.fillText('330', W * 0.88, wallTop + wallH * 0.62);
 
-    // ---------- 6. 職棒級翠綠草皮與紅土內野 ----------
+    // ---------- 6. 職棒翠綠割草紋草皮與紅土內野 ----------
     const grassGr = g.createLinearGradient(0, fieldY, 0, H);
     grassGr.addColorStop(0, '#2a7c38'); grassGr.addColorStop(0.45, '#3da14a'); grassGr.addColorStop(1, '#286c32');
     g.fillStyle = grassGr; g.fillRect(0, fieldY, W, H - fieldY);
-    // 透視割草紋（放射狀雙色草紋）
     for (let i = -14; i < 15; i++) {
       if (i % 2 === 0) continue;
       g.fillStyle = 'rgba(135,225,120,0.22)';
@@ -5018,14 +5404,12 @@
       g.lineTo(W / 2 + i * (W * 0.11), H);
       g.closePath(); g.fill();
     }
-    // 警戒區紅土帶
     g.fillStyle = 'rgba(155,68,45,0.62)'; g.fillRect(0, fieldY, W, 9);
 
-    // 內野鑽石紅土與草皮
     const dmW = Math.min(W * 0.42, H * 0.52);
     const home = [W / 2, H * 0.985];
     const b1 = [W / 2 + dmW, H * 0.895];
-    const b2 = [W / 2, H * 0.82];
+    const b2 = [W / 2, H * 0.822];
     const b3 = [W / 2 - dmW, H * 0.895];
     const clayGr = g.createRadialGradient(W / 2, H * 0.9, 10, W / 2, H * 0.9, dmW * 1.25);
     clayGr.addColorStop(0, '#d26242'); clayGr.addColorStop(1, '#983b28');
@@ -5037,13 +5421,11 @@
     g.beginPath();
     g.moveTo(home[0], home[1] - 28); g.lineTo(b1[0] - 28, b1[1]);
     g.lineTo(b2[0], b2[1] + 18); g.lineTo(b3[0] + 28, b3[1]); g.closePath(); g.fill();
-    // 潔白界外線
     g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 2.6;
     g.beginPath();
     g.moveTo(home[0], home[1] + 6); g.lineTo(b1[0] + dmW * 0.75, b1[1] - (home[1] - b1[1]) * 0.75);
     g.moveTo(home[0], home[1] + 6); g.lineTo(b3[0] - dmW * 0.75, b3[1] - (home[1] - b3[1]) * 0.75);
     g.stroke();
-    // 投手丘與壘包
     g.fillStyle = '#c45438'; g.beginPath(); g.ellipse(W / 2, H * 0.9, 22, 8.5, 0, 0, TAU); g.fill();
     g.fillStyle = '#fff'; g.fillRect(W / 2 - 7, H * 0.898, 14, 2.5);
     for (const [bx, by] of [b1, b2, b3]) {
@@ -5051,16 +5433,28 @@
       g.fillStyle = '#fff'; g.fillRect(-7, -7, 14, 14); g.restore();
     }
 
-    // ---------- 7. 兩側應援舞台（在左右空檔清楚可見）----------
-    const stageX = wide ? W * 0.13 : W * 0.16;
-    const stageY = wallTop + 2;
-    g.fillStyle = '#220b14'; g.beginPath(); g.roundRect(stageX - 42, stageY - 4, 84, 14, 4); g.fill();
-    g.fillStyle = C.gold; g.fillRect(stageX - 40, stageY - 4, 80, 2.5);
-    const mascotStageX = wide ? W * 0.87 : W * 0.84;
-    g.fillStyle = '#220b14'; g.beginPath(); g.roundRect(mascotStageX - 44, stageY - 4, 88, 14, 4); g.fill();
-    g.fillStyle = C.gold; g.fillRect(mascotStageX - 42, stageY - 4, 84, 2.5);
+    // ---------- 7. 雙側 LED 應援專屬舞台（左：啦啦隊舞台 / 右：吉祥物舞台）----------
+    const drawStage = (cx, sw) => {
+      const sy = wallTop + 3;
+      // 舞台主體與鋼架腳座
+      g.fillStyle = '#1b0912';
+      g.beginPath(); g.roundRect(cx - sw / 2, sy - 6, sw, 22, 5); g.fill();
+      g.strokeStyle = '#ff3648'; g.lineWidth = 1.6; g.stroke();
+      // 頂部金色與紅光發光燈條
+      g.fillStyle = C.gold; g.fillRect(cx - sw / 2 + 4, sy - 6, sw - 8, 3);
+      const sLed = g.createLinearGradient(cx - sw / 2, sy, cx + sw / 2, sy);
+      sLed.addColorStop(0, '#c2122a'); sLed.addColorStop(0.5, '#ffbe3c'); sLed.addColorStop(1, '#c2122a');
+      g.fillStyle = sLed; g.fillRect(cx - sw / 2 + 8, sy + 5, sw - 16, 4.5);
+      // 兩側迷你舞台音響與聚光燈頭
+      for (const sx of [-1, 1]) {
+        g.fillStyle = '#261420'; g.fillRect(cx + sx * (sw / 2 - 10) - 5, sy - 11, 10, 7);
+        g.fillStyle = '#fff4c8'; g.beginPath(); g.arc(cx + sx * (sw / 2 - 10), sy - 10, 2.2, 0, TAU); g.fill();
+      }
+    };
+    drawStage(wide ? W * 0.13 : W * 0.15, wide ? 182 : 114);
+    drawStage(wide ? W * 0.875 : W * 0.855, wide ? 136 : 98);
 
-    // ---------- 8. 日落／夜賽全場打光與探照燈光錐 ----------
+    // ---------- 8. 日落／夜賽打光與燈塔光柱 ----------
     const tint = NIGHT <= 0.5
       ? mixc([255, 255, 255], [255, 206, 186], NIGHT / 0.5)
       : mixc([255, 206, 186], [108, 128, 202], (NIGHT - 0.5) / 0.5);
@@ -5069,16 +5463,13 @@
     g.globalCompositeOperation = 'lighter';
 
     if (dusk > 0.05) glow(g, W / 2, standTop + 20, W * 0.8, '255,140,70', 0.28 * dusk);
-    const L = clamp01((NIGHT - 0.32) / 0.42);
+    const L = clamp01((NIGHT - 0.3) / 0.42);
     if (L > 0) {
-      // 球場草皮強力照明光斑
       glow(g, W * 0.35, H * 0.9, 240, '210,255,195', 0.18 * L);
       glow(g, W * 0.65, H * 0.9, 240, '210,255,195', 0.18 * L);
-      // 環形 LED 燈帶泛光
       glow(g, W * 0.25, midDeckY, 160, '255,60,70', 0.18 * L);
       glow(g, W * 0.75, midDeckY, 160, '255,60,70', 0.18 * L);
       glow(g, W * 0.5, midDeckY, 180, '255,180,60', 0.16 * L);
-      // 四座燈塔耀眼光芒＋向下探照燈柱
       for (const [tx, ty, , bw] of towers) {
         const ly = ty - bw * 0.24;
         glow(g, tx, ly, bw * 2.8, '255,245,215', 0.55 * L);
@@ -5112,6 +5503,7 @@
     constructor(low) {
       this.low = low; this.night = 0.28; this.target = 0.28; this.cheer = 0;
       this.balloons = []; this.sparks = []; this.confetti = []; this.streamers = [];
+      this.pyros = [];
       this.hr = null; this.fwT = 0; this.stage = 1; this.lights = [];
     }
     resize(w, h) {
@@ -5121,22 +5513,38 @@
       this.wide = this.W > this.H * 0.9;
       this.keys = [null, null, null];
       const s = Math.min(root.devicePixelRatio || 1, 2);
-      const mx = this.wide ? this.W * 0.87 : this.W * 0.84;
-      const my = this.H * 0.722;
+
+      // 右側吉祥物小畫布（加寬高度確保龍角、尾巴火焰與揮棒完整不裁切）
+      const mx = this.wide ? this.W * 0.875 : this.W * 0.855;
+      const my = this.H * 0.725;
       this.mascotPos = [mx, my];
-      this.mbox = { x: mx - 58, y: my - 134, w: 116, h: 142 };
+      this.mascotScale = this.wide ? 0.92 : 0.62;
+      const mw = this.wide ? 216 : 148, mh = this.wide ? 228 : 164;
+      this.mbox = { x: mx - mw / 2, y: my - mh + 16, w: mw, h: mh };
       this.mcv = document.createElement('canvas');
-      this.mcv.width = Math.ceil(this.mbox.w * this.sc * s);
-      this.mcv.height = Math.ceil(this.mbox.h * this.sc * s);
+      this.mcv.width = Math.ceil(mw * this.sc * s);
+      this.mcv.height = Math.ceil(mh * this.sc * s);
       this.mg = this.mcv.getContext('2d');
       this.mpx = this.sc * s;
+
+      // 左側雙人啦啦隊小畫布（加寬確保高舉向外彩球完整展現）
+      const cx = this.wide ? this.W * 0.13 : this.W * 0.15;
+      const cy = this.H * 0.725;
+      this.cheerPos = [cx, cy];
+      this.cheerScale = this.wide ? 0.94 : 0.6;
+      const cw = this.wide ? 276 : 178, ch = this.wide ? 215 : 150;
+      this.cbox = { x: cx - cw / 2, y: cy - ch + 16, w: cw, h: ch };
+      this.ccv = document.createElement('canvas');
+      this.ccv.width = Math.ceil(cw * this.sc * s);
+      this.ccv.height = Math.ceil(ch * this.sc * s);
+      this.cg = this.ccv.getContext('2d');
+
       this.bl = [
         [balloonSprite('#e02438', '#ff9494'), balloonSprite('#f6f4f8', '#ffffff')],
         [balloonSprite('#7a1c3c', '#b44868'), balloonSprite('#8c98c2', '#c8d2f0')],
       ];
       this.balloons = [];
       for (let i = 0; i < (this.low ? 3 : 7); i++) this.balloons.push(this.newBalloon(true));
-      // 看台閃爍螢光棒／應援燈點（依節拍起伏的星海）
       this.lights = [];
       const ln = this.low ? 36 : 96;
       for (let i = 0; i < ln; i++) {
@@ -5162,7 +5570,6 @@
     }
     setIntensity(i) {
       this.stage = i;
-      // 預設就從黃金下午/傍晚漸入璀璨夜賽，畫面比純白天更有光影層次
       this.target = [0.22, 0.35, 0.5, 0.7, 0.88, 1][Math.max(0, Math.min(5, Math.round(i)))];
     }
     update(dt) {
@@ -5182,6 +5589,8 @@
         st.trail.unshift([st.x, st.y]); if (st.trail.length > 18) st.trail.pop();
       }
       this.streamers = this.streamers.filter((st) => st.trail[st.trail.length - 1][1] < this.H + 20);
+      for (const py of this.pyros) { py.t += s; }
+      this.pyros = this.pyros.filter((py) => py.t < py.life);
       const hr = this.hr;
       if (hr) {
         hr.t += s;
@@ -5215,11 +5624,10 @@
       g.save(); g.scale(sc, sc);
       const W = this.W, H = this.H;
 
-      // 動態掃射探照燈（夜色越深越閃耀）
-      const L = Math.max(0, Math.min(1, (N - 0.25) / 0.5));
+      // 動態掃射探照燈與看台星海
+      const L = Math.max(0, Math.min(1, (N - 0.22) / 0.5));
       if (L > 0.02) {
         g.globalCompositeOperation = 'lighter';
-        // 兩道交錯揮掃的巨蛋天空探照燈
         for (let i = 0; i < 2; i++) {
           const sx = i ? W * 0.92 : W * 0.08, sy = H * 0.14;
           const sw = (i ? Math.PI - 0.85 : 0.85) + Math.sin(ts * (0.7 + i * 0.25) + i * 2) * 0.35;
@@ -5231,15 +5639,12 @@
           g.beginPath(); g.moveTo(0, -8); g.lineTo(H * 0.85, -88); g.lineTo(H * 0.85, 88); g.lineTo(0, 8); g.closePath(); g.fill();
           g.restore();
         }
-        // 燈塔隨節拍脈衝
         for (const [x, y, r] of [[W * 0.08, H * 0.125, 56], [W * 0.92, H * 0.125, 56], [W * 0.23, H * 0.31, 38], [W * 0.77, H * 0.31, 38]]) {
           glow(g, x, y, r * (1.5 + beat * 0.7 + this.cheer * 0.4), '255,245,215', (0.14 + beat * 0.22) * L);
         }
-        // 看台 LED 環形燈帶隨節拍閃亮
         const ledA = (0.1 + beat * 0.24 + this.cheer * 0.22) * (0.4 + 0.6 * L);
         glow(g, W * 0.15, H * 0.61, 130, '255,70,80', ledA);
         glow(g, W * 0.85, H * 0.61, 130, '255,70,80', ledA);
-        // 看台螢光棒／手機燈海（隨波浪起舞）
         const waveX = ((ts * 0.35) % 1.4 - 0.2) * W;
         for (const lt of this.lights) {
           const dist = Math.abs(lt.x - waveX);
@@ -5251,6 +5656,30 @@
         g.globalCompositeOperation = 'source-over';
       }
 
+      // 消行／全壘打外野噴火光柱
+      if (this.pyros.length) {
+        g.save(); g.globalCompositeOperation = 'lighter';
+        for (const py of this.pyros) {
+          const k = py.t / py.life;
+          const rise = Math.sin(Math.min(1, k * 2.2) * Math.PI * 0.5);
+          const fade = 1 - Math.max(0, (k - 0.45) / 0.55);
+          const fh = py.h * rise;
+          const fw = 18 + (1 - k) * 16;
+          const pg = g.createLinearGradient(py.x, py.y, py.x, py.y - fh);
+          pg.addColorStop(0, `rgba(255,250,190,${0.9 * fade})`);
+          pg.addColorStop(0.45, `rgba(255,130,30,${0.72 * fade})`);
+          pg.addColorStop(1, 'rgba(255,50,20,0)');
+          g.fillStyle = pg;
+          g.beginPath();
+          g.moveTo(py.x - fw * 0.4, py.y);
+          g.quadraticCurveTo(py.x - fw, py.y - fh * 0.55, py.x, py.y - fh);
+          g.quadraticCurveTo(py.x + fw, py.y - fh * 0.55, py.x + fw * 0.4, py.y);
+          g.closePath(); g.fill();
+          glow(g, py.x, py.y - fh * 0.25, 58, '255,140,40', 0.35 * fade);
+        }
+        g.restore();
+      }
+
       // 飄升氣球
       for (const b of this.balloons) {
         const bx = b.x + Math.sin(b.ph) * 6, bw = 22 * b.z, bh = bw * 2;
@@ -5259,45 +5688,80 @@
       }
       g.globalAlpha = 1;
 
-      // 左側舞台：動態揮舞彩球的應援光環
-      const sxL = this.wide ? W * 0.13 : W * 0.16, syL = H * 0.722;
+      // 雙側舞台柔和景深暗暈（讓主角清晰跳出熱鬧觀眾席）＋聚光燈＋背景應援旗
+      const [sxL, syL] = this.cheerPos;
+      const [mx, my] = this.mascotPos;
       g.save();
-      g.globalCompositeOperation = 'lighter';
-      glow(g, sxL, syL - 26, 48 + beat * 16, '255,90,95', 0.16 + beat * 0.14 + this.cheer * 0.2);
-      glow(g, this.mascotPos[0], this.mascotPos[1] - 42, 56 + beat * 18, '255,210,110', 0.18 + beat * 0.16 + this.cheer * 0.22);
-      g.globalCompositeOperation = 'source-over';
-      // 左側兩面動態揮舞的主場大戰旗
-      for (const [dx, ph, col] of [[-18, 0, '#e02438'], [18, 1.8, '#ffd257']]) {
-        const sway = Math.sin(ts * 4.5 + ph) * (0.22 + beat * 0.15 + this.cheer * 0.25);
-        g.save(); g.translate(sxL + dx, syL); g.rotate(sway);
-        g.strokeStyle = '#efe2d0'; g.lineWidth = 2.6; g.lineCap = 'round';
-        g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -68); g.stroke();
-        g.fillStyle = col;
-        g.beginPath(); g.moveTo(0, -68);
-        const wv = Math.sin(ts * 8 + ph) * 5;
-        g.quadraticCurveTo(20, -66 + wv, 42, -56 - wv);
-        g.quadraticCurveTo(22, -46 + wv, 0, -40);
-        g.closePath(); g.fill();
-        g.fillStyle = col === '#e02438' ? '#ffd257' : '#e02438';
-        g.beginPath(); g.arc(16, -54 + wv * 0.3, 5.5, 0, TAU); g.fill();
-        g.restore();
+      for (const [px0, py0, rx, ry] of [[sxL, syL - 68, this.wide ? 128 : 82, 108], [mx, my - 74, this.wide ? 105 : 72, 114]]) {
+        const bgDim = g.createRadialGradient(px0, py0, rx * 0.12, px0, py0, rx);
+        bgDim.addColorStop(0, 'rgba(18,5,14,0.52)');
+        bgDim.addColorStop(0.65, 'rgba(18,5,14,0.24)');
+        bgDim.addColorStop(1, 'rgba(18,5,14,0)');
+        g.fillStyle = bgDim;
+        g.beginPath(); g.ellipse(px0, py0, rx, ry, 0, 0, TAU); g.fill();
       }
+      g.globalCompositeOperation = 'lighter';
+      for (const [px0, py0, col] of [[sxL, syL, '255,155,175'], [mx, my, '255,215,125']]) {
+        const sp = g.createLinearGradient(px0, py0, px0, py0 - 180);
+        sp.addColorStop(0, `rgba(${col},${0.25 + beat * 0.14 + this.cheer * 0.18})`);
+        sp.addColorStop(1, `rgba(${col},0)`);
+        g.fillStyle = sp;
+        g.beginPath(); g.moveTo(px0 - 52, py0); g.lineTo(px0 - 88, py0 - 180); g.lineTo(px0 + 88, py0 - 180); g.lineTo(px0 + 52, py0); g.closePath(); g.fill();
+      }
+      g.globalCompositeOperation = 'source-over';
+
+      // 左側舞台左緣點綴揮舞戰旗（不遮擋啦啦隊與彩球）
+      const flagX = sxL - (this.wide ? 86 : 52);
+      const swayL = Math.sin(ts * 4.2) * (0.16 + beat * 0.1 + this.cheer * 0.18);
+      g.save(); g.translate(flagX, syL); g.rotate(swayL - 0.16);
+      g.strokeStyle = '#efe2d0'; g.lineWidth = 2.4; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -112); g.stroke();
+      const wv = Math.sin(ts * 8) * 5;
+      g.fillStyle = '#e02438';
+      g.beginPath(); g.moveTo(0, -112); g.quadraticCurveTo(22, -110 + wv, 46, -98 - wv); g.quadraticCurveTo(24, -88 + wv, 0, -82); g.closePath(); g.fill();
+      g.fillStyle = '#ffd257'; g.beginPath(); g.arc(17, -97 + wv * 0.3, 5.5, 0, TAU); g.fill();
+      g.restore();
       g.restore();
 
-      // 右側舞台：精修紅龍吉祥物（跟節拍跳躍揮手，並依日夜受光調色）
-      const mb = this.mbox, mg = this.mg, px = this.mpx;
+      const applyStageTint = (ctx2, cv) => {
+        if (N > 0.05) {
+          ctx2.setTransform(1, 0, 0, 1, 0, 0);
+          ctx2.globalCompositeOperation = 'source-atop';
+          ctx2.fillStyle = N < 0.5 ? `rgba(255,120,75,${0.12 * N / 0.5})` : `rgba(24,36,96,${0.1 + 0.2 * (N - 0.5) / 0.5})`;
+          ctx2.fillRect(0, 0, cv.width, cv.height);
+          ctx2.globalCompositeOperation = 'source-over';
+        }
+      };
+
+      // ---- 左側舞台：重繪雙人動態啦啦隊（高舉彩球共舞）----
+      const cb = this.cbox, cg = this.cg, px = this.mpx;
+      cg.setTransform(1, 0, 0, 1, 0, 0); cg.clearRect(0, 0, this.ccv.width, this.ccv.height);
+      cg.globalCompositeOperation = 'source-over';
+      cg.setTransform(px, 0, 0, px, -cb.x * px, -cb.y * px);
+      const cOff = this.wide ? 46 : 28;
+      const cEnergy = 0.38 + Math.min(0.85, beat * 0.5 + this.cheer * 0.75);
+      stadiumCheerleader(cg, sxL - cOff, syL - this.cheer * 7, this.cheerScale, ts + beat * 0.12, cEnergy, {
+        phase: 0, hair: '#38201b', hairHi: '#784a3d', hairDark: '#1c0e0c',
+        eye: '#5a2d24', eyeHi: '#d4865a', twin: false, flipHair: true,
+        pomA: '#e81e36', pomB: '#ffae1a', wink: false,
+      });
+      stadiumCheerleader(cg, sxL + cOff, syL - this.cheer * 7, this.cheerScale * 0.96, ts + beat * 0.12, cEnergy, {
+        phase: 1.55, hair: '#8d532b', hairHi: '#d48f50', hairDark: '#4f2812',
+        eye: '#264d8c', eyeHi: '#76baff', twin: true,
+        pomA: '#ffae1a', pomB: '#e81e36', wink: true,
+      });
+      applyStageTint(cg, this.ccv);
+      g.drawImage(this.ccv, cb.x, cb.y, cb.w, cb.h);
+
+      // ---- 右側舞台：全新重繪紅龍吉祥物（依節拍跳躍揮棒揮旗）----
+      const mb = this.mbox, mg = this.mg;
       mg.setTransform(1, 0, 0, 1, 0, 0); mg.clearRect(0, 0, this.mcv.width, this.mcv.height);
       mg.globalCompositeOperation = 'source-over';
       mg.setTransform(px, 0, 0, px, -mb.x * px, -mb.y * px);
-      stadiumMascot(mg, this.mascotPos[0], this.mascotPos[1] - this.cheer * 9, 0.66, ts + beat * 0.18, 0.72 + Math.min(0.55, beat * 0.55 + this.cheer));
-      mg.setTransform(1, 0, 0, 1, 0, 0);
-      if (N > 0.05) {
-        mg.globalCompositeOperation = 'source-atop';
-        mg.fillStyle = N < 0.5 ? `rgba(255,120,75,${0.15 * N / 0.5})` : `rgba(24,36,96,${0.14 + 0.24 * (N - 0.5) / 0.5})`;
-        mg.fillRect(0, 0, this.mcv.width, this.mcv.height);
-        mg.globalCompositeOperation = 'source-over';
-      }
+      stadiumMascot(mg, mx, my - this.cheer * 10, this.mascotScale, ts + beat * 0.16, 0.65 + Math.min(0.65, beat * 0.55 + this.cheer));
+      applyStageTint(mg, this.mcv);
       g.drawImage(this.mcv, mb.x, mb.y, mb.w, mb.h);
+
       g.restore();
     }
     cannon(k) {
@@ -5314,13 +5778,18 @@
         this.streamers.push({ x: left ? rand(0, W * 0.15) : rand(W * 0.85, W), y: H * rand(0.64, 0.74), vx: (left ? 1 : -1) * rand(40, 145), vy: rand(-560, -400), ph: rand(0, TAU), c: ['#e8303a', '#ffffff', '#ffd257', '#ff8a8a'][i % 4], trail: [] });
       }
     }
+    pyroBurst(big) {
+      const W = this.W, H = this.H, y = H * 0.73;
+      const xs = big ? [0.06, 0.22, 0.78, 0.94] : [0.22, 0.78];
+      for (const f of xs) this.pyros.push({ x: W * f, y, h: big ? 165 : 110, t: 0, life: big ? 0.95 : 0.65 });
+    }
     burst(d) {
       const n = d.lines || 0;
       if (!n) return;
-      this.cheer = Math.min(1.3, this.cheer + 0.32 * n);
+      this.cheer = Math.min(1.4, this.cheer + 0.34 * n);
       const W = this.W, H = this.H, big = n >= 4 || d.tspin || d.pc;
       this.cannon(n * 0.62 + (big ? 0.85 : 0));
-      if (n >= 2 || d.tspin) this.streamer(n);
+      if (n >= 2 || d.tspin) { this.streamer(n); this.pyroBurst(big); }
       if (n >= 3 || d.tspin || this.night > 0.42) {
         const m = Math.min(4, n - 1 + (d.tspin ? 1 : 0) + (this.night > 0.42 ? 1 : 0));
         for (let i = 0; i < m; i++) this.firework(rand(0.1, 0.9) * W, rand(0.06, 0.3) * H, n >= 4);
@@ -5331,7 +5800,8 @@
     homerun() {
       const W = this.W, H = this.H;
       this.hr = { x: W * 0.45, y: H * 0.9, vx: rand(120, 180) * (Math.random() < 0.5 ? -1 : 1), vy: -820, t: 0, trail: [], boom: false };
-      this.cheer = 1.5;
+      this.cheer = 1.6;
+      this.pyroBurst(true);
     }
     drawFront(g, t) {
       if (!this.confetti.length && !this.streamers.length && !this.sparks.length && !this.hr) return;
